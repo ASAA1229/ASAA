@@ -286,6 +286,33 @@ def get_engagement(engagement_id: str, db: Db, principal: Annotated[Principal, D
     return dump_engagement(row, db, list(milestones))
 
 
+@router.get("/engagements/{engagement_id}/time-summary")
+def engagement_time_summary(engagement_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("delivery:engagement:read"))], scope: Annotated[AccessScope, Depends(require_scoped_permission("delivery:engagement:read"))]):
+    """Hours booked against an engagement: timesheet entries whose project_reference equals the engagement code or project_reference.
+    Only Approved timesheets count towards approved hours; billable hours are what may be invoiced. Requires timesheet read-all as well."""
+    if "tms:timesheet:read:all" not in principal.permissions:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    from asaa_workforce_finance.models import TimeEntry, Timesheet
+    org = principal.organization_id
+    row = scoped(db, Engagement, engagement_id, org, "Engagement", engagement_clause(scope), lock=False)
+    refs = {row.code} | ({row.project_reference} if row.project_reference else set())
+    rows = db.execute(select(Timesheet.status, TimeEntry.billable, func.coalesce(func.sum(TimeEntry.hours), 0))
+                      .join(Timesheet, Timesheet.id == TimeEntry.timesheet_id)
+                      .where(TimeEntry.organization_id == org, Timesheet.organization_id == org, TimeEntry.project_reference.in_(refs))
+                      .group_by(Timesheet.status, TimeEntry.billable)).all()
+    by_status: dict[str, str] = {}
+    approved = approved_billable = Decimal("0")
+    for status, billable, hours in rows:
+        hours = Decimal(str(hours))
+        by_status[status] = str(Decimal(by_status.get(status, "0")) + hours)
+        if status == "Approved":
+            approved += hours
+            if billable:
+                approved_billable += hours
+    return {"engagement_id": row.id, "references": sorted(refs), "hours_by_timesheet_status": by_status,
+            "approved_hours": str(approved), "approved_billable_hours": str(approved_billable)}
+
+
 @router.post("/engagements/{engagement_id}/status")
 def change_engagement_status(engagement_id: str, payload: StatusIn, db: Db, principal: Annotated[Principal, Depends(require_permission("delivery:engagement:manage"))], scope: Annotated[AccessScope, Depends(require_scoped_permission("delivery:engagement:manage"))], x_correlation_id: Corr = None):
     org = principal.organization_id
