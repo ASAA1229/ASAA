@@ -143,6 +143,20 @@ def issue_po(po_id: str, db: Db, principal: Annotated[Principal, Depends(require
     return row
 
 
+@router.post("/purchase-orders/{po_id}/close", response_model=POOut)
+def close_po(po_id: str, payload: Reason, db: Db, principal: Annotated[Principal, Depends(require_permission("ap:po:issue"))], x_correlation_id: Corr = None):
+    """Close an Issued purchase order once fully received, or short-close it (remaining quantity abandoned) with a recorded reason. A closed order accepts no further receipts."""
+    row = fetch(db, PurchaseOrder, po_id, principal.organization_id, "Purchase order", selectinload(PurchaseOrder.lines))
+    if row.status != "Issued":
+        raise HTTPException(status_code=409, detail="Only an Issued purchase order can be closed")
+    outstanding = {l.id: str(l.quantity - l.received_quantity) for l in row.lines if l.received_quantity < l.quantity}
+    row.status = "Closed"
+    audit(db, principal, "purchase_order.closed", "purchase_order", row.id, {"short_closed": bool(outstanding), "outstanding": outstanding, "reason": payload.reason}, x_correlation_id)
+    commit(db, "purchase_order_conflict")
+    db.refresh(row)
+    return row
+
+
 @router.post("/purchase-orders/{po_id}/cancel", response_model=POOut)
 def cancel_po(po_id: str, payload: Reason, db: Db, principal: Annotated[Principal, Depends(require_permission("ap:po:write"))], x_correlation_id: Corr = None):
     row = fetch(db, PurchaseOrder, po_id, principal.organization_id, "Purchase order", selectinload(PurchaseOrder.lines))
