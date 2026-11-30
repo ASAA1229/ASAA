@@ -17,10 +17,16 @@ from sqlalchemy.orm import Session
 from asaa_ap.database import get_db
 from asaa_ap.security import Principal, require_permission
 from asaa_ap.procurement_models import PurchaseRequest
+from asaa_payables.models import PurchaseOrder
+from asaa_attendance.models import Holiday
+from asaa_ap.config import get_settings
+from asaa_delivery import reminders
 from asaa_delivery.api import audit, iso
 from asaa_delivery.models import Attachment, Engagement, Milestone, Project, ProjectBillingRun, ProjectMember, Task
 from asaa_delivery.projects import dump_project, load_project, project_clause
 from asaa_delivery.tasks import AttachmentIn, OPEN, Priority, dump_attachment, hrs, today
+from asaa_identity.models import IdentitySubjectLink
+from asaa_people.models import LeaveRequest
 from asaa_governance.scope import AccessScope, require_scoped_permission
 from asaa_workforce_finance.models import ExpenseClaim, TimeEntry, Timesheet
 
@@ -44,6 +50,7 @@ class ProjectPatch(BaseModel):
     start_date: date | None = None
     due_date: date | None = None
     budget_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    hourly_rate: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
 
 
 class ArchiveIn(BaseModel):
@@ -85,10 +92,19 @@ def update_project(project_id: str, payload: ProjectPatch, db: Db, principal: Wr
         raise HTTPException(status_code=422, detail={"code": "due_before_start"})
     if "manager_subject" in changes and "delivery:project:manage" not in principal.permissions:
         raise HTTPException(status_code=403, detail="Changing the project manager needs delivery:project:manage")
+    if "hourly_rate" in changes:
+        if "delivery:project:manage" not in principal.permissions:
+            raise HTTPException(status_code=403, detail="Changing the project rate needs delivery:project:manage")
+        if changes["hourly_rate"] is None:
+            raise HTTPException(status_code=422, detail={"code": "hourly_rate_required"})
+        if db.scalar(select(func.count()).select_from(ProjectBillingRun).where(ProjectBillingRun.project_id == row.id, ProjectBillingRun.status == "Pending Approval")):
+            raise HTTPException(status_code=409, detail={"code": "billing_runs_pending"})  # a pending run was priced at the old rate
     before = {k: (str(getattr(row, k)) if getattr(row, k) is not None else None) for k in changes}
     for k, v in changes.items():
         setattr(row, k, v)
     audit(db, principal, "project.updated", "dlv_project", row.id, {"before": before, "after": {k: (str(v) if v is not None else None) for k, v in changes.items()}}, x_correlation_id)
+    if "hourly_rate" in changes:
+        audit(db, principal, "project.rate_changed", "dlv_project", row.id, {"from": before["hourly_rate"], "to": str(changes["hourly_rate"])}, x_correlation_id)
     db.commit()
     return dump_project(row)
 
@@ -134,22 +150,32 @@ def project_budget(project_id: str, db: Db, principal: Read, scope: ReadScope):
     expenses = db.execute(select(func.coalesce(func.sum(ExpenseClaim.amount), 0), func.count()).where(
         ExpenseClaim.organization_id == org, ExpenseClaim.project_reference == row.code, ExpenseClaim.currency == row.currency,
         ExpenseClaim.status.in_(("Approved", "Reimbursement Recorded")))).one()
+    # An order supersedes the request it came from: committed = approved/issued/closed orders + approved requests that have no live order yet.
+    pr_ids = select(PurchaseRequest.id).where(PurchaseRequest.organization_id == org, PurchaseRequest.project_reference == row.code)
+    live = ("Approved", "Issued", "Closed")
+    orders = db.execute(select(func.coalesce(func.sum(PurchaseOrder.total), 0), func.count()).where(
+        PurchaseOrder.organization_id == org, PurchaseOrder.purchase_request_id.in_(pr_ids), PurchaseOrder.currency == row.currency, PurchaseOrder.status.in_(live))).one()
+    ordered_prs = select(PurchaseOrder.purchase_request_id).where(PurchaseOrder.organization_id == org, PurchaseOrder.purchase_request_id.is_not(None), PurchaseOrder.status.in_(live))
     purchases = db.execute(select(func.coalesce(func.sum(PurchaseRequest.estimated_total), 0), func.count()).where(
         PurchaseRequest.organization_id == org, PurchaseRequest.project_reference == row.code, PurchaseRequest.currency == row.currency,
-        PurchaseRequest.status == "Approved")).one()
+        PurchaseRequest.status == "Approved", PurchaseRequest.id.notin_(ordered_prs))).one()
     other = (db.scalar(select(func.count()).select_from(ExpenseClaim).where(ExpenseClaim.organization_id == org, ExpenseClaim.project_reference == row.code,
                                                                            ExpenseClaim.currency != row.currency, ExpenseClaim.status.in_(("Approved", "Reimbursement Recorded")))) or 0) + (
         db.scalar(select(func.count()).select_from(PurchaseRequest).where(PurchaseRequest.organization_id == org, PurchaseRequest.project_reference == row.code,
-                                                                          PurchaseRequest.currency != row.currency, PurchaseRequest.status == "Approved")) or 0)
-    lines = {"expenses": Decimal(str(expenses[0])).quantize(q), "purchase_requests": Decimal(str(purchases[0])).quantize(q)}
+                                                                          PurchaseRequest.currency != row.currency, PurchaseRequest.status == "Approved")) or 0) + (
+        db.scalar(select(func.count()).select_from(PurchaseOrder).where(PurchaseOrder.organization_id == org, PurchaseOrder.purchase_request_id.in_(pr_ids),
+                                                                       PurchaseOrder.currency != row.currency, PurchaseOrder.status.in_(live))) or 0)
+    lines = {"expenses": Decimal(str(expenses[0])).quantize(q), "purchase_orders": Decimal(str(orders[0])).quantize(q), "purchase_requests": Decimal(str(purchases[0])).quantize(q)}
     if "tms:timesheet:read:all" in principal.permissions and row.hourly_rate is not None:
         hours = db.scalar(select(func.coalesce(func.sum(TimeEntry.hours), 0)).join(Timesheet, Timesheet.id == TimeEntry.timesheet_id).where(
             TimeEntry.organization_id == org, Timesheet.status == "Approved", TimeEntry.project_reference == row.code))
         lines["time_at_project_rate"] = (Decimal(str(hours)) * row.hourly_rate).quantize(q)
-    spent = sum(lines.values(), Decimal("0"))
+    actual = lines["expenses"] + lines.get("time_at_project_rate", Decimal("0"))
+    committed = lines["purchase_orders"] + lines["purchase_requests"]
+    spent = actual + committed
     budget = row.budget_amount
     return {"project_id": row.id, "currency": row.currency, "budget_amount": str(budget) if budget is not None else None, "lines": {k: str(v) for k, v in lines.items()},
-            "total_spend": str(spent), "remaining": str(budget - spent) if budget is not None else None,
+            "actual": str(actual), "committed": str(committed), "total_spend": str(spent), "remaining": str(budget - spent) if budget is not None else None,
             "spend_pct": str(round(100 * spent / budget, 1)) if budget else None, "over_budget": budget is not None and spent > budget,
             "other_currency_items_not_converted": other}
 
@@ -281,10 +307,41 @@ def utilization(db: Db, principal: Read, scope: ReadScope, period_start: date, p
         if billable:
             people[subject]["billable"] += h
         projects[ref or "(no project)"] += h
-    capacity = Decimal(weekdays(period_start, period_end)) * daily_hours
+    gross_days = weekdays(period_start, period_end)
+    holidays = {h for h in db.scalars(select(Holiday.holiday_date).where(Holiday.organization_id == org, Holiday.optional.is_(False),
+                                                                          Holiday.holiday_date >= period_start, Holiday.holiday_date <= period_end)).all() if h.weekday() < 5}
+    working = {period_start + timedelta(days=i) for i in range((period_end - period_start).days + 1)} - holidays
+    working = {d for d in working if d.weekday() < 5}
+    leave_days: dict[str, int] = {}
+    if people:
+        links = dict(db.execute(select(IdentitySubjectLink.subject, IdentitySubjectLink.employee_id).where(
+            IdentitySubjectLink.organization_id == org, IdentitySubjectLink.subject.in_(list(people)))).all())
+        leaves = db.execute(select(LeaveRequest.employee_id, LeaveRequest.start_date, LeaveRequest.end_date).where(
+            LeaveRequest.organization_id == org, LeaveRequest.status == "Approved", LeaveRequest.employee_id.in_(list(links.values())),
+            LeaveRequest.start_date <= period_end, LeaveRequest.end_date >= period_start)).all()
+        by_employee: dict[str, set] = defaultdict(set)
+        for emp, a, b in leaves:
+            by_employee[emp] |= {a + timedelta(days=i) for i in range((min(b, period_end) - max(a, period_start)).days + 1)} & working  # overlapping leave counts once
+        leave_days = {subject: len(by_employee.get(emp, ())) for subject, emp in links.items()}
     pct = lambda a, b: str(round(100 * a / b, 1)) if b else None  # noqa: E731
-    return {"period_start": period_start.isoformat(), "period_end": period_end.isoformat(), "capacity_hours_per_person": str(capacity),
-            "assumption": f"capacity = weekdays x {daily_hours} h; holidays and leave are not netted",
-            "people": [{"employee_subject": s, "approved_hours": str(v["total"]), "billable_hours": str(v["billable"]),
-                        "billable_pct": pct(v["billable"], v["total"]), "utilization_pct": pct(v["total"], capacity)} for s, v in sorted(people.items())],
-            "projects": [{"project_reference": k, "approved_hours": str(v)} for k, v in sorted(projects.items())]}
+    rows_out = []
+    for s_, v in sorted(people.items()):
+        days = len(working) - leave_days.get(s_, 0)
+        cap = Decimal(days) * daily_hours
+        rows_out.append({"employee_subject": s_, "approved_hours": str(v["total"]), "billable_hours": str(v["billable"]), "billable_pct": pct(v["billable"], v["total"]),
+                         "available_days": days, "leave_days": leave_days.get(s_, 0), "capacity_hours": str(cap), "utilization_pct": pct(v["total"], cap)})
+    return {"period_start": period_start.isoformat(), "period_end": period_end.isoformat(), "weekdays": gross_days, "holiday_days": len(holidays),
+            "capacity_hours_per_person": str(Decimal(len(working)) * daily_hours),
+            "assumption": f"capacity = (weekdays - non-optional holidays - the person's approved leave weekdays) x {daily_hours} h; people without a linked employee record get no leave netting",
+            "people": rows_out, "projects": [{"project_reference": k, "approved_hours": str(v)} for k, v in sorted(projects.items())]}
+
+
+@router.post("/reminders/run")
+def run_deadline_reminders(db: Db, principal: Manage, x_correlation_id: Corr = None, lead_days: Annotated[int | None, Query(ge=0, le=60)] = None, include_overdue: bool | None = None):
+    """Queue due-soon and overdue reminders for this organization now (the scheduled job does the same for every organization). Idempotent per item per day."""
+    settings = get_settings()
+    result = reminders.run_reminders(db, principal.organization_id, settings.reminder_lead_days if lead_days is None else lead_days,
+                                     settings.reminder_overdue_enabled if include_overdue is None else include_overdue)
+    audit(db, principal, "project.reminders_run", "dlv_reminders", principal.organization_id, {"queued": result["queued"], "lead_days": result["lead_days"]}, x_correlation_id)
+    db.commit()
+    return result

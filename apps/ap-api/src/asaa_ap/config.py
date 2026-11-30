@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     app_name: str = "ASAA Finance API"
     log_level: str = "INFO"
+    # Deadline reminders (tasks and milestones): notify this many days ahead of the due date, and about overdue items.
+    reminder_lead_days: int = Field(default=3, ge=0, le=60)
+    reminder_overdue_enabled: bool = True
     # Identity lifecycle adapter name. "none" = not configured. "memory" is a mock for dev/test only.
     identity_provider: str = "none"
     scim_base_url: str | None = None

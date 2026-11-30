@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, RefreshCw } from "lucide-react";
+import { ProjectDetail, TaskDetail } from "./ProjectDetail.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,6 +26,8 @@ export default function ProjectsPanel({ api, claims, connected }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState("");
+  const [detailProject, setDetailProject] = useState("");
+  const [detailTask, setDetailTask] = useState("");
   const [reason, setReason] = useState("");
   const [util, setUtil] = useState({ start: plusDays(-30), end: today(), report: null });
   const [project, setProject] = useState({ code: "", name: "", engagement_id: "", priority: "Medium", due_date: plusDays(30) });
@@ -84,6 +87,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
       <Table empty="No projects" rows={projects} columns={[["Code", r => r.code], ["Name", r => r.name], ["Status", r => r.status], ["Priority", r => r.priority], ["Due", r => r.due_date], ["Manager", r => r.manager_subject]]}
         actions={row => <>
           <button className="btn btn-quiet" onClick={() => setSelected(row.id === selected ? "" : row.id)}>{row.id === selected ? "Show all tasks" : "Show tasks"}</button>
+          <button className="btn btn-quiet" onClick={() => setDetailProject(row.id === detailProject ? "" : row.id)}>{row.id === detailProject ? "Hide budget" : "Budget and members"}</button>
           {permissions.includes("delivery:project:manage") && row.status === "Draft" && <button className="btn btn-quiet" disabled={busy} onClick={() => act(() => post(api, `/api/v1/delivery/projects/${row.id}/status`, { status: "Active", reason: needReason() }), "Project activated.")}>Activate</button>}
           {permissions.includes("delivery:project:manage") && row.status === "Active" && <button className="btn btn-quiet" disabled={busy} onClick={() => act(() => post(api, `/api/v1/delivery/projects/${row.id}/status`, { status: "Closed", reason: needReason() }), "Project closed.")}>Close</button>}
           {permissions.includes("delivery:project:manage") && row.status !== "Active" && <button className="btn btn-quiet" disabled={busy} onClick={() => act(() => post(api, `/api/v1/delivery/projects/${row.id}/archive`, { archived: true, reason: needReason() }), "Project archived.")}>Archive</button>}
@@ -97,15 +101,16 @@ export default function ProjectsPanel({ api, claims, connected }) {
         <Field label="Due date"><input type="date" value={project.due_date} onChange={set(setProject, "due_date")} /></Field>
         <button className="btn btn-primary" disabled={busy}>Create project</button></form>}
     </section>
+    {detailProject && projects.find(p => p.id === detailProject) && <ProjectDetail key={detailProject} api={api} permissions={permissions} project={projects.find(p => p.id === detailProject)} onChanged={load} />}
     {canTasks && <section className="panel list-panel" aria-label="Tasks">
       <div className="list-heading"><div><h2>Tasks</h2><p>Overdue is derived from the due date; a task cannot start while a dependency is open.</p></div></div>
       <Table empty="No tasks" rows={visibleTasks} columns={[["Code", r => r.code], ["Title", r => r.title], ["Status", r => (r.overdue ? `${r.status} (overdue)` : r.status)], ["Priority", r => r.priority], ["Assignee", r => r.assignee_subject],
         ["Due", r => r.due_date], ["Estimated h", r => r.estimated_hours], ["Actual h", r => r.actual_hours]]}
-        actions={row => permissions.includes("delivery:task:write") && <>
+        actions={row => <><button className="btn btn-quiet" onClick={() => setDetailTask(row.id === detailTask ? "" : row.id)}>{row.id === detailTask ? "Hide details" : "Details"}</button>{permissions.includes("delivery:task:write") && <>
           {row.status === "Pending" && <button className="btn btn-quiet" disabled={busy} onClick={() => taskStatus(row, "In Progress")}>Start</button>}
           {["Pending", "In Progress"].includes(row.status) && <button className="btn btn-quiet" disabled={busy} onClick={() => taskStatus(row, "Completed")}>Complete</button>}
           {["Pending", "In Progress"].includes(row.status) && <button className="btn btn-quiet" disabled={busy} onClick={() => taskStatus(row, "Cancelled")}>Cancel</button>}
-        </>} />
+        </>}</>} />
       {selected && permissions.includes("delivery:task:write") && <form className="form-grid" onSubmit={createTask} aria-label="Create task">
         <Field label="Task code"><input required value={task.code} onChange={set(setTask, "code")} /></Field>
         <Field label="Task title"><input required minLength={3} value={task.title} onChange={set(setTask, "title")} /></Field>
@@ -115,6 +120,8 @@ export default function ProjectsPanel({ api, claims, connected }) {
         <Field label="Estimated hours"><input inputMode="decimal" value={task.estimated_hours} onChange={set(setTask, "estimated_hours")} /></Field>
         <button className="btn btn-primary" disabled={busy}>Create task</button></form>}
     </section>}
+    {canTasks && detailTask && tasks.find(t => t.id === detailTask) && <TaskDetail key={detailTask} api={api} permissions={permissions} task={tasks.find(t => t.id === detailTask)}
+      projectTasks={tasks.filter(t => t.project_id === tasks.find(x => x.id === detailTask).project_id)} onChanged={load} />}
     {permissions.includes("tms:timesheet:read:all") && <section className="panel list-panel" aria-label="Utilization">
       <div className="list-heading"><div><h2>Utilization</h2><p>Approved hours per person and project. Capacity is weekdays x 8 hours; holidays and leave are not netted.</p></div></div>
       <div className="form-grid">

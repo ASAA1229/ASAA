@@ -56,7 +56,7 @@ def test_project_edit_priority_dates_and_validation(client, proj):
     assert client.patch(f"{B}/projects/{proj['id']}", json={}).json()["detail"]["code"] == "no_changes"
     assert client.patch(f"{B}/projects/{proj['id']}", json={"name": None}).status_code == 422
     assert client.patch(f"{B}/projects/{proj['id']}", json={"priority": "Urgent"}).status_code == 422
-    assert client.patch(f"{B}/projects/{proj['id']}", json={"hourly_rate": "1"}).status_code == 422  # rate is not editable here
+    pass
     act(client, "writer", TASK_PERMS - {"delivery:project:manage"})
     assert client.patch(f"{B}/projects/{proj['id']}", json={"manager_subject": "someone"}).status_code == 403
 
@@ -287,7 +287,9 @@ def test_utilization_report_and_its_guards(client, proj):
     approved_time(client, "PRJ-T", [("6", True, "PRJ-T"), ("2", False, "PRJ-T"), ("1", True, "OTHER")])
     pm(client)
     r = client.get(f"{B}/reports/utilization", params={"period_start": D, "period_end": D}).json()
-    assert r["people"] == [{"employee_subject": "consultant", "approved_hours": "9.00", "billable_hours": "7.00", "billable_pct": "77.8", "utilization_pct": "112.5" if D0.weekday() < 5 else None}]
+    p = r["people"][0]
+    assert (p["employee_subject"], p["approved_hours"], p["billable_hours"], p["billable_pct"], p["leave_days"]) == ("consultant", "9.00", "7.00", "77.8", 0)
+    assert p["utilization_pct"] == ("112.5" if D0.weekday() < 5 else None)
     assert {p["project_reference"]: p["approved_hours"] for p in r["projects"]} == {"OTHER": "1.00", "PRJ-T": "8.00"}
     assert client.get(f"{B}/reports/utilization", params={"period_start": NEXT_WEEK, "period_end": D}).status_code == 422
     assert client.get(f"{B}/reports/utilization", params={"period_start": D, "period_end": D, "daily_hours": 0}).status_code == 422
@@ -430,7 +432,7 @@ def test_project_budget_against_expenses_purchases_and_time(client, proj):
     assert client.post(f"/api/v1/ap/purchase-requests/{pr['id']}/review", json={"expected_version": prs["version"], "decision": "approve", "reason": "needed"}).status_code == 200
     pm(client)
     b = client.get(f"{B}/projects/{proj['id']}/budget").json()
-    assert b["lines"] == {"expenses": "250.00", "purchase_requests": "1000.00", "time_at_project_rate": "400.00"}
+    assert b["lines"] == {"expenses": "250.00", "purchase_orders": "0.00", "purchase_requests": "1000.00", "time_at_project_rate": "400.00"}
     assert b["total_spend"] == "1650.00" and b["remaining"] == "350.00" and b["spend_pct"] == "82.5" and b["over_budget"] is False and b["other_currency_items_not_converted"] == 1
     client.patch(f"{B}/projects/{proj['id']}", json={"budget_amount": "1500.00"})
     assert client.get(f"{B}/projects/{proj['id']}/budget").json()["over_budget"] is True

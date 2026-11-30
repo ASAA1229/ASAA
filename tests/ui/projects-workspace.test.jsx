@@ -61,4 +61,21 @@ describe("Projects and tasks panel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a reason first.");
     expect(within(screen.getByLabelText("Tasks")).queryAllByRole("row").length).toBeGreaterThan(1);
   });
+
+  it("opens project budget and task detail panels from the lists", async () => {
+    const api = vi.fn(async (path) => {
+      if (path === "/api/v1/delivery/dashboard") return dashboard;
+      if (path === "/api/v1/delivery/projects") return [project];
+      if (path === "/api/v1/delivery/tasks") return [task];
+      if (path.endsWith("/budget")) return { currency: "INR", budget_amount: "100.00", lines: {}, actual: "0.00", committed: "0.00", total_spend: "0.00", remaining: "100.00", spend_pct: "0.0", over_budget: false, other_currency_items_not_converted: 0 };
+      if (path.endsWith("/overview")) return { members: [{ subject: "pm", role: "Manager" }] };
+      if (path.endsWith("/tasks/t1")) return { depends_on: [], subtasks: [] };
+      return [];
+    });
+    render(<ProjectsPanel api={api} claims={{ permissions: ["delivery:project:read", "delivery:task:read"] }} connected />);
+    await userEvent.click(await screen.findByText("Budget and members"));
+    expect(await screen.findByLabelText("Project PRJ-1 details")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Details"));
+    expect(await screen.findByLabelText("Task T1 details")).toBeInTheDocument();
+  });
 });

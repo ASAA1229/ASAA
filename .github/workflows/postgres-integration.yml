@@ -64,6 +64,8 @@ jobs:
         run: |
           python -m alembic downgrade -1
           python -m alembic upgrade head
+      - name: Deadline reminder job runs against PostgreSQL
+        run: python scripts/send_deadline_reminders.py
       - name: Backup and restore check on the migrated PostgreSQL database
         env:
           PGPASSWORD: asaa
