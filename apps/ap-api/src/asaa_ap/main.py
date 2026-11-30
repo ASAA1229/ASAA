@@ -19,6 +19,8 @@ from asaa_payables.api import router as payables_router
 from asaa_attendance.api import router as attendance_router
 from asaa_delivery.api import router as delivery_router
 from asaa_delivery.projects import router as projects_router
+from asaa_delivery.project_management import router as project_management_router
+from asaa_delivery.tasks import router as tasks_router
 from asaa_ap.config import get_settings
 from asaa_ap.database import engine
 from asaa_ap.security import Principal, get_principal
@@ -73,6 +75,8 @@ app.include_router(payables_router)
 app.include_router(attendance_router)
 app.include_router(delivery_router)
 app.include_router(projects_router)
+app.include_router(project_management_router)
+app.include_router(tasks_router)
 app.include_router(ar_router)
 app.include_router(ar_credit_router)
 app.include_router(ar_adjustments_router)

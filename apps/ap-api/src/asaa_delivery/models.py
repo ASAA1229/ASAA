@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from asaa_ap.database import Base
@@ -111,6 +111,12 @@ class Project(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     hourly_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="Draft")
+    description: Mapped[str | None] = mapped_column(String(2000))
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="Medium")
+    start_date: Mapped[date | None] = mapped_column(Date)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    budget_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -143,3 +149,77 @@ class ProjectBilledEntry(Base):
     organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     billing_run_id: Mapped[str] = mapped_column(ForeignKey("dlv_project_billing_runs.id", ondelete="CASCADE"), nullable=False, index=True)
     time_entry_id: Mapped[str] = mapped_column(ForeignKey("work_time_entries.id"), nullable=False, unique=True)
+
+
+class ProjectMember(Base):
+    __tablename__ = "dlv_project_members"
+    __table_args__ = (UniqueConstraint("project_id", "subject", name="uq_dlv_project_member"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("dlv_projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    role: Mapped[str] = mapped_column(String(60), nullable=False, default="Member")
+    added_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Task(Base):
+    """A project task. Statuses: Pending, In Progress, Completed, Cancelled; Overdue is derived (open and past due), never stored.
+    Time entries whose project_reference is the project code and task_reference is the task code roll up as actual effort."""
+    __tablename__ = "dlv_tasks"
+    __table_args__ = (UniqueConstraint("project_id", "code", name="uq_dlv_task_project_code"),
+                      Index("ix_dlv_task_org_assignee_status", "organization_id", "assignee_subject", "status"),
+                      Index("ix_dlv_task_org_project", "organization_id", "project_id"))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("dlv_projects.id"), nullable=False)
+    parent_task_id: Mapped[str | None] = mapped_column(ForeignKey("dlv_tasks.id"))
+    code: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(4000))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="Pending")
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="Medium")
+    assignee_subject: Mapped[str | None] = mapped_column(String(128))
+    team_unit_id: Mapped[str | None] = mapped_column(ForeignKey("organization_units.id"))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    estimated_hours: Mapped[Decimal | None] = mapped_column(Numeric(9, 2))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class TaskDependency(Base):
+    """task_id cannot start until depends_on_task_id is Completed. Cycles are rejected at insert time."""
+    __tablename__ = "dlv_task_dependencies"
+    __table_args__ = (UniqueConstraint("task_id", "depends_on_task_id", name="uq_dlv_task_dependency"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("dlv_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    depends_on_task_id: Mapped[str] = mapped_column(ForeignKey("dlv_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+
+
+class TaskComment(Base):
+    __tablename__ = "dlv_task_comments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("dlv_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    body: Mapped[str] = mapped_column(String(4000), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Attachment(Base):
+    """Attachment metadata for a project or task. The file itself lives in private object storage; only a private-object:// key is stored."""
+    __tablename__ = "dlv_attachments"
+    __table_args__ = (Index("ix_dlv_attachment_entity", "organization_id", "entity_type", "entity_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    storage_reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    content_type: Mapped[str | None] = mapped_column(String(120))
+    size_bytes: Mapped[int | None] = mapped_column()
+    uploaded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

@@ -7,6 +7,7 @@ import PeopleWorkspace from "./PeopleWorkspace.jsx";
 import PayrollWorkspace from "./PayrollWorkspace.jsx";
 import { MODULE_GROUPS, REGISTER_WORKSPACES, ROUTED_WORKSPACES } from "./workspaces/registry.js";
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
+import ProjectsPanel from "./ProjectsWorkspace.jsx";
 import { AnalyticsPanel, AttendancePanel, DeliveryPanel, ExpensePolicyPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
 import { AuditTrailWorkspace, BackupRecoveryWorkspace, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel, IntegrationEventsPanel, LeavePolicyPanel, NotificationsWorkspace, OperationalReportsPanel, ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { clearSsoSession, completeSsoSignIn, isSsoConfigured, shouldResumeSso, startSsoSignIn } from "./identity/oidc.js";
@@ -194,6 +195,7 @@ function App() {
           {section === "AR · Receivables" && token && <ReceivablesControlsPanel api={api} claims={claims} connected={!!token}/>}
           {section === "AR · Receivables" && token && <ReceivablesAdjustmentsPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Attendance & shifts" && token && <AttendancePanel api={api} claims={claims} connected={!!token}/>}
+          {section === "Portfolio & projects" && token && <ProjectsPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Client delivery" && token && <DeliveryPanel view="engagements" api={api} claims={claims} connected={!!token}/>}
           {section === "Service catalogue" && token && <DeliveryPanel view="services" api={api} claims={claims} connected={!!token}/>}
           {section === "Work orders & scheduling" && token && <DeliveryPanel view="workorders" api={api} claims={claims} connected={!!token}/>}
