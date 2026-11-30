@@ -139,3 +139,18 @@ tests:
             exp_annotations:
               summary: "API process restarted more than twice in 30 minutes"
               runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+
+  - name: failing readiness probe fires
+    interval: 1m
+    input_series:
+      - series: 'asaa_http_requests_total{method="GET",route="/ready",status="503"}'
+        values: '0+10x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AsaaNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Readiness probe is failing (database unavailable); the instance should not receive traffic"
+              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"

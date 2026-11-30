@@ -59,3 +59,12 @@ groups:
         annotations:
           summary: "API process restarted more than twice in 30 minutes"
           runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+
+      - alert: AsaaNotReady
+        expr: sum(rate(asaa_http_requests_total{route="/ready",status="503"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Readiness probe is failing (database unavailable); the instance should not receive traffic"
+          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
