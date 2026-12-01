@@ -56,3 +56,9 @@ Status handling corrections:
 - Owner-controlled salary and recruitment decisions are policy rules, not pending implementation blockers.
 - Dummy/local finance workflows can be developed and tested without real banking credentials. Real integrations remain disabled until owner activation after investment.
 - Preserve all existing evidence and statuses until a fresh exact-commit verification is recorded.
+
+## Monitoring recalculation — 2026-12-02
+
+**Weighted epic progress: 47.9%**. Scoring: complete/verified 1.00; implemented but not fully integrated/accepted 0.75; partial 0.50; planned/not-started/blocked 0.00. Eleven epics are currently partial; the shared-ecosystem epic is planned/partial and conservatively weighted 0.25. The percentage is not release readiness.
+
+Latest exact-head CI: main `0775d5de` — monitoring, Web, API quality and PostgreSQL integration succeeded (runs 46728025408, 46728025118, 46728024987, 46728024815). Dev `0905e9e8` — application checks passed, Organization gates failed (46727994941). Release remains **NO-GO** pending production, identity, security, business acceptance and recovery evidence.
