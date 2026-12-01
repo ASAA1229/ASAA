@@ -286,3 +286,13 @@ Current operating constraints:
 - Jenkins is in use; paid Nexus integration is intentionally paused and is not a blocker.
 - The owner controls branch promotion timing; branch promotion is not tracked as an engineering blocker.
 - Continue to distinguish implementation, tests, integration, owner acceptance and production readiness. Refresh exact-commit evidence before changing any delivery status.
+
+## Current monitoring snapshot — 2026-12-02
+
+**Progress estimate: 47.9%** (12 epics; weighted epic-state calculation: 11 partial × 0.50 plus one planned/partial × 0.25, divided by 12). This is delivery progress, not release readiness or production acceptance.
+
+**GitHub evidence:** current main head `0775d5de4b646c4b2476270e08e305bc5b44cd93`. Main monitoring rules, Web CI, API quality and PostgreSQL integration succeeded on runs [46728025408](https://github.com/ASAA1229/ASAA/actions/runs/46728025408), [46728025118](https://github.com/ASAA1229/ASAA/actions/runs/46728025118), [46728024987](https://github.com/ASAA1229/ASAA/actions/runs/46728024987), [46728024815](https://github.com/ASAA1229/ASAA/actions/runs/46728024815). On dev head `0905e9e8`, application workflows passed but Organization gates failed (run 46727994941).
+
+**Current posture: NO-GO.** Successful main CI does not establish production database, identity/MFA, tenant isolation, independent security review, business UAT, approved RPO/RTO, production recovery or operational acceptance.
+
+**Next work:** reconcile epic classifications against current source and test evidence; investigate the dev Organization gates failure; close identity/provider, business UAT, security, recovery and production operations gates. Owner-controlled branch promotion is not a blocker. No code or workflow files were changed in this monitoring update.
