@@ -60,3 +60,5 @@ The following requirement scope is confirmed. Existing epic IDs and implementati
 - **ASAA-E12 Shared ecosystem/data integration:** hybrid centralized data architecture and centralized identity APIs.
 
 No branch promotion, paid integration activation, production release or implementation status change is implied by this requirements update.
+
+Current monitoring reference — 2026-12-02: project progress estimate 47.9%; latest main monitoring/Web/API/PostgreSQL CI passed, while dev Organization gates failed. Epic implementation statuses remain per-epic and must not be promoted from aggregate CI alone. See [EPIC_STATUS](EPIC_STATUS.md), [PROJECT_STATUS](PROJECT_STATUS.md), and the [organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02.md).
