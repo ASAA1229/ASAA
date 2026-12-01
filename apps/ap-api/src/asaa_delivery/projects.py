@@ -43,6 +43,17 @@ class ProjectIn(BaseModel):
     manager_subject: str | None = Field(default=None, max_length=128)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     hourly_rate: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    description: str | None = Field(default=None, max_length=2000)
+    budget_amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    priority: Literal["Low", "Medium", "High", "Critical"] = "Medium"
+    start_date: date | None = None
+    due_date: date | None = None
+
+    @model_validator(mode="after")
+    def dates_ordered(self):
+        if self.start_date and self.due_date and self.due_date < self.start_date:
+            raise ValueError("due_date cannot precede start_date")
+        return self
 
     @field_validator("currency")
     @classmethod
@@ -85,7 +96,9 @@ def project_clause(scope: AccessScope):
 
 def dump_project(p: Project) -> dict:
     return {"id": p.id, "code": p.code, "name": p.name, "engagement_id": p.engagement_id, "manager_subject": p.manager_subject, "currency": p.currency,
-            "hourly_rate": str(p.hourly_rate) if p.hourly_rate is not None else None, "status": p.status, "created_by": p.created_by}
+            "hourly_rate": str(p.hourly_rate) if p.hourly_rate is not None else None, "status": p.status, "created_by": p.created_by,
+            "description": p.description, "priority": p.priority, "start_date": iso(p.start_date), "due_date": iso(p.due_date), "archived": p.archived,
+            "budget_amount": str(p.budget_amount) if p.budget_amount is not None else None}
 
 
 def dump_run(r: ProjectBillingRun) -> dict:
@@ -119,7 +132,8 @@ def create_project(payload: ProjectIn, db: Db, principal: Annotated[Principal, D
     if eng.currency and currency != eng.currency:
         raise HTTPException(status_code=422, detail={"code": "currency_differs_from_engagement"})
     row = Project(organization_id=principal.organization_id, code=payload.code, name=payload.name, engagement_id=eng.id, currency=currency,
-                  manager_subject=payload.manager_subject or principal.subject, hourly_rate=payload.hourly_rate, status="Draft", created_by=principal.subject)
+                  manager_subject=payload.manager_subject or principal.subject, hourly_rate=payload.hourly_rate, status="Draft", description=payload.description, budget_amount=payload.budget_amount,
+                  priority=payload.priority, start_date=payload.start_date, due_date=payload.due_date, created_by=principal.subject)
     db.add(row)
     flush_unique(db, "project_code_exists")
     audit(db, principal, "project.created", "dlv_project", row.id, {"code": row.code, "engagement_id": eng.id}, x_correlation_id)
@@ -129,8 +143,10 @@ def create_project(payload: ProjectIn, db: Db, principal: Annotated[Principal, D
 
 @router.get("/projects")
 def list_projects(db: Db, principal: Annotated[Principal, Depends(require_permission("delivery:project:read"))], scope: Annotated[AccessScope, Depends(require_scoped_permission("delivery:project:read"))],
-                  engagement_id: str | None = None, status: str | None = None):
+                  engagement_id: str | None = None, status: str | None = None, include_archived: bool = False):
     stmt = select(Project).where(Project.organization_id == principal.organization_id, project_clause(scope))
+    if not include_archived:
+        stmt = stmt.where(Project.archived.is_(False))
     if engagement_id:
         stmt = stmt.where(Project.engagement_id == engagement_id)
     if status:
