@@ -132,3 +132,7 @@ The single authoritative maturity assessment, current gap register and verified 
 ASAA status is **NO-GO** pending production identity/database, security, recovery, UAT and operational gates. The 2026-11-20 organization audit recorded passing observed `new` API/Web/PostgreSQL runs but failing API/PostgreSQL runs on `dev` and `main`.
 
 See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for the dated evidence, outstanding gates and next actions. Workflow results are specific to their recorded run and commit; missing runs are not passes.
+
+## Current monitoring
+
+**Progress estimate:** 47.9% (weighted epic progress; release remains NO-GO). Main monitoring, Web, API quality and PostgreSQL CI passed on 2026-12-01; see [authoritative project status](docs/PROJECT_STATUS.md) and the [organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02.md).
