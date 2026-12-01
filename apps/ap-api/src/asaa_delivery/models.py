@@ -95,3 +95,51 @@ class WorkOrder(Base):
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Project(Base):
+    """A billable project delivered under an engagement. Time entries whose project_reference equals the project code are billed at hourly_rate."""
+    __tablename__ = "dlv_projects"
+    __table_args__ = (UniqueConstraint("organization_id", "code", name="uq_dlv_project_org_code"),
+                      Index("ix_dlv_project_org_engagement", "organization_id", "engagement_id"))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("dlv_engagements.id"), nullable=False)
+    manager_subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    hourly_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="Draft")
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ProjectBillingRun(Base):
+    """Draft receivables invoice generated from approved billable time. Maker-checker: approved by someone other than the maker; rejection voids the draft and releases the time."""
+    __tablename__ = "dlv_project_billing_runs"
+    __table_args__ = (Index("ix_dlv_billing_org_project", "organization_id", "project_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("dlv_projects.id"), nullable=False)
+    invoice_id: Mapped[str | None] = mapped_column(ForeignKey("ar_invoices.id"))
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    hours: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    hourly_rate: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending Approval")
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_reason: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ProjectBilledEntry(Base):
+    """A time entry can be billed once: the unique constraint on time_entry_id prevents double billing."""
+    __tablename__ = "dlv_project_billed_entries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    billing_run_id: Mapped[str] = mapped_column(ForeignKey("dlv_project_billing_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    time_entry_id: Mapped[str] = mapped_column(ForeignKey("work_time_entries.id"), nullable=False, unique=True)

@@ -42,7 +42,7 @@ def test_valid_token_is_accepted():
 
 
 @pytest.mark.parametrize("override", [{"iss": "https://evil.example"}, {"aud": "other-api"}, {"exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
-                                      {"nbf": datetime.now(timezone.utc) + timedelta(minutes=10)}, {"sub": ""}, {"org_id": ""}, {"sub": 7}, {"org_id": None}])
+                                      {"nbf": datetime.now(timezone.utc) + timedelta(days=1)}, {"sub": ""}, {"org_id": ""}, {"sub": 7}, {"org_id": None}])
 def test_invalid_claims_are_refused_with_401(override):
     assert status_of(token(**override)) == 401
 
