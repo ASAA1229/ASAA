@@ -162,8 +162,32 @@ export function ReportsWorkspace({ api, connected, name = "Reports & dashboards"
     {loading && !data ? <div className="admin-empty" role="status">Loading report...</div> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>This session has no read permission for the underlying records.</span></div>
       : <div className="settings-grid">{sections.map(([key, section]) => <section className="panel info-panel" key={key} aria-label={section.label}><div className="panel-heading"><div><h2>{section.label}</h2><p>Source: {section.sources.join(", ")}</p></div></div>
         {Object.entries(section.data).map(([metric, value]) => Array.isArray(value) ? <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value.length ? <ul>{value.map((item, i) => <li key={i}>{Object.values(item).join(" - ")}</li>)}</ul> : "none"}</b></div>
-          : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
+          : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value === null || value === undefined ? "not available (not configured)" : typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${v !== null && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
   </section></div></Gate>;
+}
+
+/* ------------------------------------------------------------------ Operational reports (headcount, payroll summary, project status) */
+const OPERATIONAL_REPORTS = [
+  { key: "headcount", title: "Headcount", path: "/api/v1/reports/headcount", permission: "hr:employee:read" },
+  { key: "payroll", title: "Payroll summary (closed runs)", path: "/api/v1/reports/payroll-summary", permission: "payroll:accounting:read" },
+  { key: "project", title: "Project status", path: "/api/v1/reports/project-status", permission: "delivery:engagement:read" },
+];
+
+function OperationalReportCard({ api, report }) {
+  const { data, loading, error, reload } = useLoader(() => api(report.path), [report.path]);
+  return <section className="panel info-panel" aria-label={report.title}><div className="panel-heading"><div><h2>{report.title}</h2><p>{data ? `Generated ${stamp(data.generated_at)} from ${data.sources.join(", ")}` : "Read-only report"}</p></div>
+    <button className="btn btn-quiet" onClick={reload} disabled={loading} aria-label={`Refresh ${report.title}`}><RefreshCw size={14} /></button></div>
+    <Messages error={error} />
+    {loading && !data ? <div role="status">Loading...</div> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{metric.replaceAll("_", " ")}</span>
+      <b>{Array.isArray(value) ? (value.length ? value.map(v => Object.values(v).join(" ")).join(" | ") : "none") : value !== null && typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>;
+}
+
+export function OperationalReportsPanel({ api, claims, connected }) {
+  const perms = permissionsOf(claims);
+  const visible = OPERATIONAL_REPORTS.filter(r => perms.includes(r.permission));
+  if (!connected || !visible.length) return null;
+  return <div className="admin-workspace"><section className="panel list-panel"><div className="list-heading"><div><h2>Operational reports</h2><p>Headcount, payroll totals and project status. Each report needs its own read permission and is narrowed to your data scope.</p></div></div>
+    <div className="settings-grid">{visible.map(r => <OperationalReportCard key={r.key} api={api} report={r} />)}</div></section></div>;
 }
 
 /* ------------------------------------------------------------------ Backup & recovery */

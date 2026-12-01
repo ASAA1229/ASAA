@@ -382,7 +382,7 @@
       "story_refs": [],
       "state": "partial",
       "release_scope": "p2_expansion",
-      "notes": "Record-keeping register (project): owned, versioned, reviewed, audited records with per-register permissions. The domain workflow this workspace names (for example scheduling, pipelines, stages, analytics) is NOT implemented."
+      "notes": "Record-keeping register (project) plus a delivery projects and tasks panel (dashboard, task status and overdue, workload, utilization). Gantt scheduling, portfolio health scoring and project budgets in this view are NOT implemented."
     },
     {
       "name": "Requirements & roadmaps",
