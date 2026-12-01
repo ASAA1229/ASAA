@@ -63,3 +63,18 @@ The following items remain open after the organization-wide CI and branch audit:
 - Re-run all mandatory checks on the exact release-candidate commit and attach immutable evidence.
 
 The `new` branch workflows listed in [Project Status](PROJECT_STATUS.md) passed for the observed run IDs. This does not establish that `dev` or `main` are healthy, nor does it authorize merge, deployment, or release. No code, tests, deployment, or branch promotion was performed by this documentation refresh.
+
+## Monitoring refresh — 2026-12-02
+
+Current progress estimate: **47.9%**. Main head `0775d5de` passed monitoring rules, Web CI, API quality and PostgreSQL integration (46728025408, 46728025118, 46728024987, 46728024815). Dev head `0905e9e8` passed application workflows but failed Organization gates (46727994941).
+
+### Current priority order
+1. Diagnose the dev Organization gates failure and identify the exact change-control/policy findings.
+2. Reconcile the epic register and acceptance criteria against current implementation; the existing epic rows are dated and conservative.
+3. Complete identity-provider/MFA activation and lifecycle provisioning verification when the owner/provider environment is available.
+4. Complete business UAT for workforce, payroll/leave/expenses, supplier/AP, AR and delivery workflows.
+5. Complete independent security review, tenant/record isolation evidence and production DB privilege review.
+6. Approve recovery objectives and complete production-scale backup/restore and operational monitoring evidence.
+7. Keep release **NO-GO** until all P0 gates and owner acceptance are recorded.
+
+Branch promotion timing remains owner-controlled and is not a blocker. Jenkins is in use; paid Nexus remains paused and is not a blocker. No code or workflow changes were made in this documentation update.
