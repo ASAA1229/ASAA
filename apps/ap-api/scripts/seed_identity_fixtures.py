@@ -40,6 +40,8 @@ FIXTURE_PERMISSIONS = [
     "ar:customer:read", "ar:customer:write", "ar:invoice:read", "ar:invoice:write", "ar:invoice:issue", "ar:receipt:read", "ar:receipt:write",
     "delivery:engagement:read", "delivery:engagement:write", "delivery:engagement:manage", "delivery:workorder:read", "delivery:workorder:write",
     "delivery:workorder:assign", "delivery:milestone:deliver", "delivery:milestone:accept",
+    "delivery:project:read", "delivery:project:write", "delivery:project:manage", "delivery:project:bill", "delivery:project:bill:approve",
+    "delivery:task:read", "delivery:task:write",
 ]
 ROLE_SCOPES = {  # scope type -> role code
     "Organization": "fixture.org.admin", "Unit": "fixture.unit.lead", "Department": "fixture.department.officer",

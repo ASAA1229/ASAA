@@ -18,6 +18,9 @@ from asaa_people.payroll_rules import router as payroll_rules_router
 from asaa_payables.api import router as payables_router
 from asaa_attendance.api import router as attendance_router
 from asaa_delivery.api import router as delivery_router
+from asaa_delivery.projects import router as projects_router
+from asaa_delivery.project_management import router as project_management_router
+from asaa_delivery.tasks import router as tasks_router
 from asaa_ap.config import get_settings
 from asaa_ap.database import engine
 from asaa_ap.security import Principal, get_principal
@@ -35,11 +38,13 @@ from asaa_registers.api import router as registers_router
 from asaa_reports.api import router as reports_router
 from asaa_reports.lineage import router as report_lineage_router
 from asaa_reports.analytics import router as report_analytics_router
+from asaa_reports.operational import router as report_operational_router
 from asaa_ap.operations import router as operations_router
 from asaa_integration.manifest import router as manifest_router
 from asaa_integration.events import router as integration_events_router
 from asaa_integration.ecosystem import router as ecosystem_router
 from asaa_people.leave_policy import router as leave_policy_router
+from asaa_banking.api import router as banking_router
 from asaa_notifications.provider import InMemoryNotificationProvider, register_notification_provider
 from asaa_identity.bootstrap import register_configured_providers
 
@@ -69,6 +74,9 @@ app.include_router(purchase_requests_router)
 app.include_router(payables_router)
 app.include_router(attendance_router)
 app.include_router(delivery_router)
+app.include_router(projects_router)
+app.include_router(project_management_router)
+app.include_router(tasks_router)
 app.include_router(ar_router)
 app.include_router(ar_credit_router)
 app.include_router(ar_adjustments_router)
@@ -90,11 +98,13 @@ app.include_router(registers_router)
 app.include_router(reports_router)
 app.include_router(report_lineage_router)
 app.include_router(report_analytics_router)
+app.include_router(report_operational_router)
 app.include_router(operations_router)
 app.include_router(leave_policy_router)
 app.include_router(manifest_router)
 app.include_router(integration_events_router)
 app.include_router(ecosystem_router)
+app.include_router(banking_router)
 if settings.notification_provider == "memory" and settings.environment != "production":
     register_notification_provider("memory", InMemoryNotificationProvider)
 register_configured_providers(settings)

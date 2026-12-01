@@ -11,7 +11,7 @@
 | ASAA-E04 | Payroll, leave, timesheets and expenses | Partial | Local tests/browser evidence | Policy E2E pending | Owner acceptance pending | Not fully operational |
 | ASAA-E05 | Supplier, procurement and AP | Partial | Local API/UI evidence | External integration pending | Owner acceptance pending | Supplier/AP foundations |
 | ASAA-E06 | AR and customer/commercial workflows | Partial | Local API/UI evidence | Billing integration pending | Owner acceptance pending | Full lifecycle incomplete |
-| ASAA-E07 | Project, product and service delivery | Planned / unverified | Not assessed | Not assessed | Not assessed | Verify before status promotion |
+| ASAA-E07 | Project, product and service delivery | Partial (engagements, milestones, work orders, Project entity, time-to-invoice billing runs with maker-checker; IMPLEMENTED — NOT FULLY TESTED, agent-pushed) | Local API tests incl. cross-module acceptance scenarios (hire-to-pay, procure-to-pay, order-to-cash); migration 0033 up/down on local PostgreSQL 18 | Not assessed | Not accepted | Product management and project budgeting not implemented |
 | ASAA-E08 | Analytics and reporting | Partial (reports API, financial reporting workspace: IMPLEMENTED — NOT FULLY TESTED, agent-pushed 0dbb67b) | Not coordinator-verified; deferred to test phase | Not assessed | Not accepted | Reports never expose payroll/salary; lineage and freshness |
 | ASAA-E09 | Security, privacy, audit and governance controls | Partial | Local security tests and PostgreSQL 18 DB privilege checks | Independent review pending | Production acceptance pending | Least privilege and append-only audit foundations |
 | ASAA-E10 | CI/CD, release and operations | Partial | Coordinator-verified at 37f478d: lint, build, 17 UI tests, pytest SQLite 165 passed/6 skipped; Playwright 96 passed/3 skipped (agent-reported); promtool passed (agent-reported); no GitHub run observed | Docker rehearsal 13/13 locally (agent-reported); no hosting target (deferred to deployment phase) | Release NO-GO | a40c7ca regression repaired in 37f478d |
@@ -44,3 +44,15 @@ Verify and close external identity-provider activation; complete workforce, payr
 ## Epic status evidence note — 2026-11-20
 
 The latest organization audit confirms the `new` API quality, Web CI and PostgreSQL integration runs passed (44732168373, 44732168216, 44732168210), while API quality and PostgreSQL integration failed on observed `dev` and `main` runs. Treat epic implementation states as distinct from branch CI and release acceptance. Production database, identity-provider/MFA, independent security, backup/recovery objectives, business UAT and operations remain release blockers. See [Project Status](PROJECT_STATUS.md).
+
+
+## Owner decision update — 2026-11-27
+
+Owner decisions for HR, finance, supplier management, identity, data architecture, cost and deployment are now captured in [REQUIREMENTS.md](REQUIREMENTS.md). This closes the requirements-decision questions listed in this update; it does **not** upgrade development, testing, integration, acceptance or release status.
+
+Status handling corrections:
+- Branch promotion is owner-controlled scheduling, not a blocker.
+- Nexus integration is intentionally paused because it is paid, not a blocker under the ₹0 constraint. Jenkins remains in use.
+- Owner-controlled salary and recruitment decisions are policy rules, not pending implementation blockers.
+- Dummy/local finance workflows can be developed and tested without real banking credentials. Real integrations remain disabled until owner activation after investment.
+- Preserve all existing evidence and statuses until a fresh exact-commit verification is recorded.

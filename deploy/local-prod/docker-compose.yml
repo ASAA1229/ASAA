@@ -82,6 +82,23 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
 
+  # Deadline reminders: queues due-soon and overdue task/milestone notifications into the outbox (idempotent per item per day; delivery is the notification worker's job).
+  deadline-reminders:
+    image: asaa-api:${API_IMAGE_TAG:-0.2.0}
+    restart: unless-stopped
+    command: ["python", "scripts/send_deadline_reminders.py", "--interval", "3600"]
+    environment:
+      ASAA_AP_ENVIRONMENT: production
+      ASAA_AP_DATABASE_URL: postgresql+psycopg://${ASAA_DB_RUNTIME_ROLE:-asaa_runtime}:${ASAA_DB_RUNTIME_PASSWORD}@host.docker.internal:${ASAA_PG_PORT:-5432}/${ASAA_DB_NAME:-asaa}
+      ASAA_AP_REMINDER_LEAD_DAYS: ${ASAA_REMINDER_LEAD_DAYS:-3}
+      ASAA_AP_REMINDER_OVERDUE_ENABLED: ${ASAA_REMINDER_OVERDUE_ENABLED:-true}
+      ASAA_AP_LOG_LEVEL: INFO
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
   portal:
     image: asaa-portal:${PORTAL_IMAGE_TAG:-0.1.0}
     restart: unless-stopped

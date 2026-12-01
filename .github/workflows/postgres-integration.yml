@@ -64,6 +64,22 @@ jobs:
         run: |
           python -m alembic downgrade -1
           python -m alembic upgrade head
+      - name: Deadline reminder job runs against PostgreSQL
+        run: python scripts/send_deadline_reminders.py
+      - name: Backup and restore check on the migrated PostgreSQL database
+        env:
+          PGPASSWORD: asaa
+        run: |
+          psql -h localhost -U asaa -d asaa_ap -c "CREATE DATABASE asaa_restore_check"
+          python scripts/backup_restore.py backup --database-url postgresql://asaa@localhost:5432/asaa_ap --out "$RUNNER_TEMP/backups"
+          python scripts/backup_restore.py restore-test --out "$RUNNER_TEMP/backups" --scratch-database-url postgresql://asaa@localhost:5432/asaa_restore_check
+      - name: Health and readiness check against PostgreSQL
+        run: |
+          python -m uvicorn asaa_ap.main:app --app-dir src --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ready | grep -q '"database":"available"\|"database": "available"'
+          grep -q '"request_id"' "$RUNNER_TEMP/api.log"
       - name: PostgreSQL load run against provisional performance budget (monitoring/performance-budget.json)
         env:
           ASAA_AP_ENVIRONMENT: test
