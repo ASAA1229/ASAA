@@ -78,3 +78,9 @@ The a40c7ca regression was repaired in 37f478d; coordinator-verified there: lint
 The following mandatory release gates remain open: production database and hosting readiness; real identity-provider/SSO/MFA activation; complete identity lifecycle and tenant/record/field authorization assurance; independent security review; owner-approved backup/restore RPO/RTO and recovery exercise; business workflow UAT; production monitoring/alert routing and named operational ownership; and successful exact-SHA CI on the release candidate.
 
 Do not promote branches or deploy based solely on the green `new` runs. Follow the organization promotion policy and require the applicable PR review and checks. Historical local test results in earlier sections are not substitutes for current CI or production acceptance evidence.
+
+## Monitoring refresh — 2026-12-02
+
+Latest observed main head `0775d5de`: monitoring rules, Web CI, API quality and PostgreSQL integration passed (46728025408, 46728025118, 46728024987, 46728024815). Dev head `0905e9e8` has passing application checks but failed Organization gates (46727994941).
+
+These results improve exact-commit build confidence only. Production database, identity/MFA, tenant isolation, independent security review, business UAT, approved recovery objectives, production restore, operational ownership and owner acceptance remain open. **Release decision remains NO-GO.**
