@@ -296,3 +296,17 @@ Current operating constraints:
 **Current posture: NO-GO.** Successful main CI does not establish production database, identity/MFA, tenant isolation, independent security review, business UAT, approved RPO/RTO, production recovery or operational acceptance.
 
 **Next work:** reconcile epic classifications against current source and test evidence; investigate the dev Organization gates failure; close identity/provider, business UAT, security, recovery and production operations gates. Owner-controlled branch promotion is not a blocker. No code or workflow files were changed in this monitoring update.
+
+## Monitoring refresh — 2026-12-02 08:18 IST
+
+**Progress remains 47.9%** across 12 epics (11 partial × 0.50; one planned/partial × 0.25). No epic development classification changed in this evidence-only pass.
+
+**Current branch heads:** `main` `0775d5de4b646c4b2476270e08e305bc5b44cd93`; `dev` `0905e9e8a790e1e018379605573819de5030058e`; `new` `b536d79914546e8e78e5e4ad977f0b6861a80199`; `fix` and `test` both `0ae8621ee3eed3fcb19053a68a5e36d7e713f5ae`.
+
+**Exact-head CI:** main application workflows passed: monitoring rules 46728025408, Web CI 46728025118, API quality 46728024987, PostgreSQL integration 46728024815. On dev, application workflows passed (46727993228, 46727993209, 46727993169, 46727993168), but Organization gates failed in run 46727994941 (change-control evaluation and cross-repository policy checks). On `new`, the latest observed application runs passed on older SHA `4551096a0c63497ee34b3f294fc9333976008827` (46727900069, 46727900110, 46727900086, 46727899748); Organization gates failed on that same older SHA in 46727900916. The current documentation head `b536d799...` has no observed workflow run: **NOT TESTED**.
+
+**Release remains NO-GO.** Passing application checks do not close production database/hosting, identity and MFA, authorization/tenant isolation, independent security, business UAT, approved recovery objectives, production restore, monitoring/operations or owner acceptance. The Organization gates failure is a policy/change-control finding; detailed log output was not available in this audit, so exact policy findings are **NOT VERIFIED**.
+
+Branch promotion remains owner-controlled timing, not a blocker. Jenkins remains in use; paid Nexus remains intentionally paused and is not a blocker. No implementation files were changed.
+
+See the current organization snapshot: https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-02_0818IST.md
