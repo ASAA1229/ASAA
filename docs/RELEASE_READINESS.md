@@ -84,3 +84,9 @@ Do not promote branches or deploy based solely on the green `new` runs. Follow t
 Latest observed main head `0775d5de`: monitoring rules, Web CI, API quality and PostgreSQL integration passed (46728025408, 46728025118, 46728024987, 46728024815). Dev head `0905e9e8` has passing application checks but failed Organization gates (46727994941).
 
 These results improve exact-commit build confidence only. Production database, identity/MFA, tenant isolation, independent security review, business UAT, approved recovery objectives, production restore, operational ownership and owner acceptance remain open. **Release decision remains NO-GO.**
+
+## Monitoring refresh — 2026-12-02 08:18 IST
+
+**Decision: NO-GO.** Main head `0775d5de4b646c4b2476270e08e305bc5b44cd93` passed monitoring rules, Web CI, API quality and PostgreSQL integration (46728025408, 46728025118, 46728024987, 46728024815). Dev head `0905e9e8a790e1e018379605573819de5030058e` passed application checks but failed Organization gates (46727994941). Current `new` head `b536d79914546e8e78e5e4ad977f0b6861a80199` is NOT TESTED; older `new` application checks passed but its Organization gates failed (46727900916).
+
+These CI results do not establish production database/hosting, real identity/MFA, complete authorization/tenant isolation, independent security review, business UAT, approved RPO/RTO, production recovery, monitoring/operations or owner acceptance. The Organization gates failure requires separate policy diagnosis; its detailed findings are NOT VERIFIED. No release or branch promotion is authorized by this status update.
