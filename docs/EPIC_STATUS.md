@@ -62,3 +62,13 @@ Status handling corrections:
 **Weighted epic progress: 47.9%**. Scoring: complete/verified 1.00; implemented but not fully integrated/accepted 0.75; partial 0.50; planned/not-started/blocked 0.00. Eleven epics are currently partial; the shared-ecosystem epic is planned/partial and conservatively weighted 0.25. The percentage is not release readiness.
 
 Latest exact-head CI: main `0775d5de` — monitoring, Web, API quality and PostgreSQL integration succeeded (runs 46728025408, 46728025118, 46728024987, 46728024815). Dev `0905e9e8` — application checks passed, Organization gates failed (46727994941). Release remains **NO-GO** pending production, identity, security, business acceptance and recovery evidence.
+
+## Monitoring evidence — 2026-12-02 08:18 IST
+
+Weighted epic progress remains **47.9%** (11 partial × 0.50 + one planned/partial × 0.25, divided by 12). Epic development classifications are unchanged; the new evidence changes CI/release confidence, not feature completion.
+
+- `main` `0775d5de4b646c4b2476270e08e305bc5b44cd93`: monitoring, Web, API quality and PostgreSQL integration passed (46728025408, 46728025118, 46728024987, 46728024815).
+- `dev` `0905e9e8a790e1e018379605573819de5030058e`: application checks passed; Organization gates failed (46727994941).
+- `new` current head `b536d79914546e8e78e5e4ad977f0b6861a80199`: NOT TESTED. Earlier `new` runs on `4551096a0c63497ee34b3f294fc9333976008827` passed application checks but failed Organization gates (46727900916).
+
+Production acceptance remains **NO-GO**. Do not promote epic status from a green application workflow or infer the Organization gates failure's precise findings without its logs.
