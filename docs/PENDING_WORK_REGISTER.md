@@ -78,3 +78,13 @@ Current progress estimate: **47.9%**. Main head `0775d5de` passed monitoring rul
 7. Keep release **NO-GO** until all P0 gates and owner acceptance are recorded.
 
 Branch promotion timing remains owner-controlled and is not a blocker. Jenkins is in use; paid Nexus remains paused and is not a blocker. No code or workflow changes were made in this documentation update.
+
+## Monitoring refresh — 2026-12-02 08:18 IST
+
+1. Diagnose Organization gates failure on dev head `0905e9e8a790e1e018379605573819de5030058e` (run 46727994941): change-control evaluation and cross-repository policy checks failed. Exact policy findings remain NOT VERIFIED because job logs were not available to this audit.
+2. Run the required checks on current `new` head `b536d79914546e8e78e5e4ad977f0b6861a80199`; no exact-head run was observed.
+3. Preserve passing main application evidence (46728025408, 46728025118, 46728024987, 46728024815) without treating it as production acceptance.
+4. Continue production database/hosting, identity/MFA, authorization and tenant-isolation, independent security, business UAT, backup/restore RPO/RTO, monitoring and operational-owner evidence.
+5. Keep release **NO-GO** until mandatory exact-SHA checks and owner acceptance are recorded.
+
+Branch promotion timing is owner-controlled and is not a blocker. Jenkins is in use; paid Nexus remains intentionally paused and is not a blocker. No source, configuration, script, workflow or test files were changed.
