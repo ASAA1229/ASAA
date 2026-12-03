@@ -72,3 +72,7 @@ Weighted epic progress remains **47.9%** (11 partial × 0.50 + one planned/parti
 - `new` current head `b536d79914546e8e78e5e4ad977f0b6861a80199`: NOT TESTED. Earlier `new` runs on `4551096a0c63497ee34b3f294fc9333976008827` passed application checks but failed Organization gates (46727900916).
 
 Production acceptance remains **NO-GO**. Do not promote epic status from a green application workflow or infer the Organization gates failure's precise findings without its logs.
+
+## Epic scoring reconciliation — 2026-12-03
+
+The 12-epic weighted score remains **47.9%**: 11 partial (0.50 each) and 1 planned/partial (0.25). No development, testing, integration or owner-acceptance classification was upgraded. The current `new` head has no observed push workflow run (**NOT TESTED**); the 2026-12-01 Organization gates failure on SHA `4551096a0c63497ee34b3f294fc9333976008827` is retained as historical CI evidence only. Release remains NO-GO.

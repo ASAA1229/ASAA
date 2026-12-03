@@ -90,3 +90,9 @@ These results improve exact-commit build confidence only. Production database, i
 **Decision: NO-GO.** Main head `0775d5de4b646c4b2476270e08e305bc5b44cd93` passed monitoring rules, Web CI, API quality and PostgreSQL integration (46728025408, 46728025118, 46728024987, 46728024815). Dev head `0905e9e8a790e1e018379605573819de5030058e` passed application checks but failed Organization gates (46727994941). Current `new` head `b536d79914546e8e78e5e4ad977f0b6861a80199` is NOT TESTED; older `new` application checks passed but its Organization gates failed (46727900916).
 
 These CI results do not establish production database/hosting, real identity/MFA, complete authorization/tenant isolation, independent security review, business UAT, approved RPO/RTO, production recovery, monitoring/operations or owner acceptance. The Organization gates failure requires separate policy diagnosis; its detailed findings are NOT VERIFIED. No release or branch promotion is authorized by this status update.
+
+## Monitoring release-gate reconciliation — 2026-12-03
+
+**Decision: NO-GO.** Exact `new` head `a3cbff78974493d982d2b8c1f998f371f6fd29fe` has no observed GitHub Actions push run (**NOT TESTED**). The most recent observed Organization gates failure is run [46727900916](https://github.com/ASAA1229/ASAA/actions/runs/46727900916) on earlier SHA `4551096a0c63497ee34b3f294fc9333976008827`; do not attribute that result to the current head. API quality, PostgreSQL integration and Web CI passed on the older SHA only.
+
+Required evidence remains: passing exact-head application and organization gates, production identity/MFA, independent security, business UAT, production hosting/database, tested recovery and owner acceptance. No branch promotion or deployment is authorized by this status.
