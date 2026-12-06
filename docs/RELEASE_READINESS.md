@@ -104,3 +104,12 @@ Required evidence remains: passing exact-head application and organization gates
 **Decision: NO-GO.** Current `new` head `86c56fc6088ffb283e710f1d5d8358264da3340a` has no observed exact-head push workflow run (**NOT TESTED**). The latest `new` branch PR workflow group is on older SHA `4551096a0c63497ee34b3f294fc9333976008827`: monitoring 46727900069, API quality 46727900110, PostgreSQL integration 46727900086 and Web CI 46727899748 passed; Organization gates 46727900916 failed. Do not generalize those results to the current head.
 
 Release remains withheld pending exact-head application and policy checks, production database/hosting, real identity-provider/MFA, authorization/tenant isolation, independent security review, business UAT, approved recovery objectives and restore exercise, production monitoring/operations and owner acceptance. Branch promotion remains owner-controlled timing; paid Nexus remains intentionally paused and is not a blocker.
+
+
+## Monitoring release-gate reconciliation — 2026-12-06 08:36 IST
+
+**Decision: NO-GO.** Current `new` head `a7a0056689233591d01fd184e3fa105fd23ddd9f` has zero observed workflow runs across events (**NOT TESTED**). The latest `main` application workflows passed on `0775d5de4b646c4b2476270e08e305bc5b44cd93` (46728025408, 46728025118, 46728024987, 46728024815); they are not current-`new` evidence. The `dev` Organization gates run 46727994941 failed change control and cross-repository policy checks on `0905e9e8a790e1e018379605573819de5030058e`.
+
+Mandatory gates remain open: exact-head application and policy checks; production database and hosting; real identity/MFA and lifecycle integration; tenant/record/field authorization assurance and independent security review; business UAT; approved recovery objectives and production restore; monitoring, alert routing and operational ownership; explicit owner acceptance. Do not infer release readiness from older branch passes. Branch promotion remains owner-controlled timing; paid Nexus remains intentionally paused and is not a blocker.
+
+See the [2026-12-06 organization monitoring report](https://github.com/ASAA1229/organization/blob/new/reports/ORGANIZATION_MONITORING_2026-12-06_0836IST.md).
