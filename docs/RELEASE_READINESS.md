@@ -123,3 +123,7 @@ Mandatory evidence remains: exact-head application and policy checks; production
 ## Final documentation-head release poll — 2026-12-07 08:53 IST
 
 **Decision: NO-GO.** Final documentation-only `new` head `b318f82bdc51b1b7ab35dec006106bb71651ba1d` has no exact-head push workflow run (**NOT TESTED**). No application, policy or release gate is inferred from the documentation commit. Production database/hosting, identity/MFA, tenant authorization, independent security review, UAT, recovery/monitoring and owner acceptance remain outstanding.
+
+## Monitoring release-gate reconciliation — 2026-12-09 08:55 IST
+
+**Decision remains NO-GO.** Exact `new` head `d6f12e65ec91e2d8b3c21a66458880886bd936bc` passed all three current workflows on 2026-12-08 UTC: API quality [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170). API dependency audit, smoke/load, people/finance API, web E2E/build/dependency audit and PostgreSQL integration jobs all passed. This closes the current-head CI evidence gap only. Production database/hosting, real identity-provider and MFA lifecycle, independent security review, business UAT, approved recovery objectives and production restore, monitoring/operations and owner acceptance remain open. No production GO is inferred.
