@@ -66,3 +66,7 @@ Current monitoring reference — 2026-12-02: project progress estimate 47.9%; la
 ## Monitoring reference — 2026-12-07
 
 Weighted epic progress remains **47.9%** (11 partial × 0.50 plus one planned/partial × 0.25, divided by 12). Final documentation-only `new` head before this register refresh: `209106e2e12afd9b388cdce8cc0812c5ac99934b`; exact-head push workflow: **NOT TESTED**. No epic development, testing, integration or acceptance classification changed. See [EPIC_STATUS](EPIC_STATUS.md), [PROJECT_STATUS](PROJECT_STATUS.md), [PENDING_WORK_REGISTER](PENDING_WORK_REGISTER.md) and [RELEASE_READINESS](RELEASE_READINESS.md). Release remains NO-GO.
+
+## Monitoring evidence update — 2026-12-09 08:55 IST
+
+Verification evidence for the current `new` head `d6f12e65ec91e2d8b3c21a66458880886bd936bc` is now complete: API quality run [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI run [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration run [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170) all passed on 2026-12-08 UTC. This is commit-level CI evidence, not production or owner acceptance. Epic classifications and the **47.9%** weighted progress calculation are unchanged.
