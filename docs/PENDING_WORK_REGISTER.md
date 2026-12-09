@@ -133,3 +133,9 @@ Branch promotion timing remains owner-controlled, not a blocker. Jenkins remains
 ## Final documentation-head pending-work update — 2026-12-07 08:53 IST
 
 The final documentation-only `new` head `b318f82bdc51b1b7ab35dec006106bb71651ba1d` has no associated push workflow run (**NOT TESTED**). Obtain exact-head application and Organization-gates evidence on a future candidate. Preserve the 12-epic classifications and all carried-forward production, identity/MFA, security, UAT, recovery and owner-acceptance work. No implementation changes were made.
+
+## Monitoring pending-work update — 2026-12-09 08:55 IST
+
+The previous exact-head CI gap for ASAA `new` is superseded: head `d6f12e65ec91e2d8b3c21a66458880886bd936bc` passed API quality run [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI run [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration run [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170), all on 2026-12-08 UTC. Do not carry forward the older CI NOT TESTED item as current.
+
+Remaining work is unchanged: provision and verify production PostgreSQL/hosting and TLS; activate and test the real identity provider/MFA and lifecycle integration; complete independent security review and business UAT; approve RPO/RTO, key custody and off-site recovery; run production-scale restore/deployment rehearsal; establish monitoring/alert routing and operational ownership; record owner acceptance. Branch promotion timing remains owner-controlled, not a blocker.
