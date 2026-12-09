@@ -355,3 +355,9 @@ Branch promotion timing remains owner-controlled, not a blocker. Jenkins remains
 ## Final documentation-head workflow poll — 2026-12-07 08:53 IST
 
 Final documentation-only `new` head after the 2026-12-07 status/epic/pending/release updates: `b318f82bdc51b1b7ab35dec006106bb71651ba1d`. Exact-commit push workflow lookup returned zero runs: **NOT TESTED**. This is a documentation-only head; no application or release evidence is inferred. Weighted epic progress remains 47.9%; release remains NO-GO.
+
+## Monitoring evidence update — 2026-12-09 08:55 IST
+
+The `new` branch head `d6f12e65ec91e2d8b3c21a66458880886bd936bc` now has three completed exact-head GitHub Actions runs dated 2026-12-08 UTC: API quality checks [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182) **SUCCESS** (dependency audit, local-load/smoke, people/finance API jobs all passed); Web CI [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501) **SUCCESS** (E2E, production build and dependency audit all passed); PostgreSQL integration [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170) **SUCCESS**. This supersedes the earlier `new`-head CI NOT TESTED statements; retain those dated records as history. The exact-head CI evidence does not establish production hosting, provider/MFA activation, business UAT, production recovery or owner acceptance. Weighted epic progress remains **47.9%**; release remains **NO-GO**.
+
+Current branch comparison (`new` versus `main`): `main` is 6 commits ahead of `new`, while `new` is 29 commits ahead of `main` (diverged). Do not promote or merge; branch timing remains owner-controlled and is not a blocker. Review the complete diff only when the owner authorizes integration.
