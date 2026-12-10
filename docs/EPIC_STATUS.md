@@ -99,3 +99,12 @@ The final documentation-only `new` head is `b318f82bdc51b1b7ab35dec006106bb71651
 ## Monitoring evidence update — 2026-12-09 08:55 IST
 
 Exact `new` head `d6f12e65ec91e2d8b3c21a66458880886bd936bc` passed API quality run [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI run [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration run [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170), all completed 2026-12-08 UTC. All listed jobs passed. This updates verification evidence only; no epic is upgraded to ACCEPTED or RELEASED. Weighted progress remains **47.9%** (11 partial + 1 planned/partial across 12 epics); release remains **NO-GO**.
+
+
+## Monitoring reconciliation — 2026-12-10 08:17 IST
+
+The current `new` branch head is `3176faaa91eb16cb5aefd876ad2ea6fdbf110344` (2026-12-09 03:27:14 UTC; commit message `docs(monitoring): reconcile ASAA exact-head CI evidence`). This head is documentation-only; its changed path is `docs/RELEASE_READINESS.md`. The last application-evidence commit is ancestor `d6f12e65ec91e2d8b3c21a66458880886bd936bc`, on which API quality run [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI run [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration run [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170) all passed on 2026-12-08 UTC. A push-event workflow lookup for the current documentation head returned no runs: current-head CI is **NOT TESTED**; do not relabel the ancestor's results as exact-current-head verification.
+
+Weighted epic progress remains **47.9%**: 11 partial epics × 0.50 plus one planned/partial epic × 0.25, divided by 12. No development, integration, acceptance or release classification changed. Release remains **NO-GO** pending production database/hosting and TLS, real identity-provider/MFA and SCIM lifecycle, tenant/record authorization assurance, independent security review, business UAT, approved recovery objectives and production restore, monitoring/operations ownership, and explicit owner acceptance.
+
+Branch promotion timing remains owner-controlled and is not a blocker. Jenkins remains in use; paid Nexus remains intentionally paused and is not a blocker. This monitoring update changes Markdown documentation only; no source, configuration, script, workflow, test, dependency or secret file was changed.
