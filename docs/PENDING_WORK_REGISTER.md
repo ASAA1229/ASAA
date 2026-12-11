@@ -148,3 +148,18 @@ The current `new` branch head is `3176faaa91eb16cb5aefd876ad2ea6fdbf110344` (202
 Weighted epic progress remains **47.9%**: 11 partial epics × 0.50 plus one planned/partial epic × 0.25, divided by 12. No development, integration, acceptance or release classification changed. Release remains **NO-GO** pending production database/hosting and TLS, real identity-provider/MFA and SCIM lifecycle, tenant/record authorization assurance, independent security review, business UAT, approved recovery objectives and production restore, monitoring/operations ownership, and explicit owner acceptance.
 
 Branch promotion timing remains owner-controlled and is not a blocker. Jenkins remains in use; paid Nexus remains intentionally paused and is not a blocker. This monitoring update changes Markdown documentation only; no source, configuration, script, workflow, test, dependency or secret file was changed.
+
+## Monitoring reconciliation — 2026-12-11 08:16 IST
+
+**Current branch:** `new`  
+**Exact current head:** `e626cd65e76a504c293a9ba665a923feb54fee07` (commit time 2026-12-10 02:50:18 UTC; `docs(monitoring): reconcile ASAA current branch head and CI evidence`). The latest commits on this branch are monitoring-documentation commits.
+
+**Exact-head CI:** push-event lookup for this SHA returned no workflow runs: **NOT TESTED**. The latest application evidence is on ancestor commit `d6f12e65ec91e2d8b3c21a66458880886bd936bc`: API quality [48165267182](https://github.com/ASAA1229/ASAA/actions/runs/48165267182), Web CI [48165267501](https://github.com/ASAA1229/ASAA/actions/runs/48165267501), and PostgreSQL integration [48165267170](https://github.com/ASAA1229/ASAA/actions/runs/48165267170) all completed successfully on 2026-12-08 UTC. These ancestor results do not establish CI on the current documentation head.
+
+**Progress remains 47.9%**: 11 partial epics × 0.50 plus one planned/partial × 0.25, divided by 12. No implementation, integration or acceptance classification changed. **Release remains NO-GO.**
+
+Branch comparison `main` → `new`: `new` is 39 commits ahead and 6 behind; `main` head `0775d5de4b646c4b2476270e08e305bc5b44cd93`; `new` head `e626cd65e76a504c293a9ba665a923feb54fee07`. No merge or promotion was performed.
+
+Remaining release evidence: production database/hosting and TLS; real identity-provider, MFA and SCIM lifecycle; tenant/record authorization assurance and independent security review; business UAT; approved RPO/RTO and production restore; monitoring/incident ownership; and explicit owner acceptance. Branch-promotion timing remains owner-controlled and is not a blocker. Jenkins remains in use; paid Nexus is intentionally paused and is not a blocker.
+
+This monitoring reconciliation is documentation-only. No source, configuration, script, workflow, test, dependency, secret or other implementation file was modified.
