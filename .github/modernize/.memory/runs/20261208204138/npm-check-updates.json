@@ -1,0 +1,113 @@
+{
+  "input_name": "JavaScript/TypeScript dependency updates",
+  "analysis_method": "npm-check-updates",
+  "status": "success",
+  "result": {
+    "finding": "16 dependency update(s) available",
+    "confidence": "high",
+    "evidence": [
+      "C:\\Users\\chinn\\OneDrive\\Desktop\\PROJECTS\\ASAA\\.github\\modernize\\.memory\\runs\\20261208204138\\javascript\\js-assessment-report.md"
+    ],
+    "values": [
+      {
+        "category": "Updates",
+        "package": "@axe-core/playwright",
+        "current": "^4.14.0",
+        "latest": "^4.14.1"
+      },
+      {
+        "category": "Updates",
+        "package": "@playwright/test",
+        "current": "^1.65.0",
+        "latest": "^1.65.2"
+      },
+      {
+        "category": "Updates",
+        "package": "@testing-library/user-event",
+        "current": "^14.6.10",
+        "latest": "^14.6.14"
+      },
+      {
+        "category": "Updates",
+        "package": "axe-core",
+        "current": "^4.14.0",
+        "latest": "^4.14.1"
+      },
+      {
+        "category": "Updates",
+        "package": "vitest",
+        "current": "^5.1.0",
+        "latest": "^5.1.2"
+      },
+      {
+        "category": "Updates",
+        "package": "globals",
+        "current": "^17.14.0",
+        "latest": "^17.15.0"
+      },
+      {
+        "category": "Updates",
+        "package": "@eslint/js",
+        "current": "^9.39.5",
+        "latest": "^10.0.1"
+      },
+      {
+        "category": "Updates",
+        "package": "@testing-library/jest-dom",
+        "current": "^6.9.1",
+        "latest": "^8.0.0"
+      },
+      {
+        "category": "Updates",
+        "package": "@vitejs/plugin-react",
+        "current": "^4.3.4",
+        "latest": "^6.3.1"
+      },
+      {
+        "category": "Updates",
+        "package": "eslint",
+        "current": "^9.39.5",
+        "latest": "^10.16.0"
+      },
+      {
+        "category": "Updates",
+        "package": "eslint-plugin-react-hooks",
+        "current": "^5.2.0",
+        "latest": "^7.1.1"
+      },
+      {
+        "category": "Updates",
+        "package": "jsdom",
+        "current": "^26.1.0",
+        "latest": "^31.0.1"
+      },
+      {
+        "category": "Updates",
+        "package": "lucide-react",
+        "current": "^0.468.0",
+        "latest": "^1.89.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react",
+        "current": "^18.3.1",
+        "latest": "^19.3.1"
+      },
+      {
+        "category": "Updates",
+        "package": "react-dom",
+        "current": "^18.3.1",
+        "latest": "^19.3.1"
+      },
+      {
+        "category": "Updates",
+        "package": "vite",
+        "current": "^6.0.7",
+        "latest": "^8.4.2"
+      }
+    ]
+  },
+  "execution_time_seconds": 0,
+  "timestamp": "2026-12-08T20:42:07.159Z",
+  "run_id": "20261208204138"
+}

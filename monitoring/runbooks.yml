@@ -1,0 +1,59 @@
+# Operational runbooks for the alerts in asaa-alerts.yml. Each alert's `runbook` annotation is
+# "monitoring/runbooks.yml#<AlertName>" and must resolve to an entry here (checked by
+# apps/ap-api/tests/test_monitoring_rules.py). Thresholds remain PROVISIONAL, as in asaa-alerts.yml.
+runbooks:
+  AsaaApiDown:
+    meaning: Prometheus cannot scrape the asaa-api job; the instance is down or unreachable.
+    check:
+      - "curl -fsS http://<host>:<port>/health  (liveness: process answering)"
+      - Container/service status and the last 200 log lines of the API process.
+      - Network path and scrape target configuration for job "asaa-api".
+    act:
+      - Restart the API instance; if it fails again, inspect the startup error in the logs.
+      - If the database is unreachable at startup, follow AsaaNotReady.
+  AsaaHighServerErrorRate:
+    meaning: More than 5% of requests return 5xx over 5 minutes.
+    check:
+      - Group errors by route in asaa_http_requests_total{status=~"5.."}.
+      - "Structured error logs (monitoring/log-schema.json fields: request_id, route, status)."
+      - "curl -fsS http://<host>:<port>/ready  (database and migration readiness)"
+    act:
+      - Roll back the most recent deployment if errors started with it.
+      - If one route dominates, disable or rate-limit that client and open an incident.
+  AsaaHighLatencyP95:
+    meaning: p95 request latency above 1s for 10 minutes (provisional budget, monitoring/performance-budget.json).
+    check:
+      - Slow routes via asaa_http_request_duration_seconds_bucket by route.
+      - Database load and slow queries; connection pool usage.
+      - "Compare with a controlled run: python apps/ap-api/scripts/load_test.py --concurrency 20 --duration 20"
+    act:
+      - Scale out or reduce load; fix the slow query or route identified above.
+  AsaaAuthenticationDenialSpike:
+    meaning: Sustained 401/403 responses (more than 5 per second) — possible credential misuse or a misconfigured client.
+    check:
+      - Audit events for the denied requests (actor, client, source address, route).
+      - Recent identity-provider or client-secret rotation.
+    act:
+      - Block the offending client or address; rotate any credential suspected of misuse.
+      - Fix the client configuration if the denials come from a known integration.
+  AsaaRequestSaturation:
+    meaning: More than 50 requests in flight on one instance for 5 minutes (pool or worker saturation).
+    check:
+      - asaa_http_requests_in_flight per instance; database connection pool exhaustion.
+      - Long-running requests by route.
+    act:
+      - Add instances or workers; cancel or rate-limit the long-running route.
+  AsaaFrequentRestarts:
+    meaning: The API process restarted more than twice in 30 minutes.
+    check:
+      - Exit reason in the service manager and the last log lines before each restart (OOM, crash, failed probe).
+    act:
+      - Fix the crash cause; if memory-related, raise the limit only after identifying the growth.
+  AsaaNotReady:
+    meaning: The readiness probe (/ready) returns 503 — the database or migrations are unavailable; the instance must not receive traffic.
+    check:
+      - "curl -sS http://<host>:<port>/ready  (per-check results)"
+      - Database reachability and credentials; "python -m alembic current" against the database.
+    act:
+      - Restore database connectivity or apply pending migrations ("python -m alembic upgrade head").
+      - Keep the instance out of rotation until /ready returns 200.

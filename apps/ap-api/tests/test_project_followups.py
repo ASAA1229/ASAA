@@ -2,7 +2,7 @@
 leave, and scheduled deadline reminders. All data is TEMPORARY / TEST DATA."""
 import contextlib
 import importlib.util
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -13,8 +13,9 @@ from asaa_delivery.models import Milestone
 from asaa_identity.models import IdentitySubjectLink
 from asaa_notifications.models import NotificationMessage
 from asaa_people.models import Employee, LeaveRequest
+from asaa_governance.administration import OrganizationProfile
 from test_projects_billing import act, approved_time, run_body
-from test_tasks_project_management import B, NEXT_WEEK, TASK_PERMS, YESTERDAY, db, new_task, pm, proj  # noqa: F401  (fixtures)
+from test_tasks_project_management import B, NEXT_WEEK, TASK_PERMS, db, new_task, pm, proj  # noqa: F401  (fixtures)
 
 PROC = {"procurement:request:write", "procurement:request:read", "procurement:request:read:all", "procurement:request:submit", "procurement:request:review",
         "supplier:read", "supplier:write", "supplier:status", "supplier:verify", "ap:po:write", "ap:po:read", "ap:po:review", "ap:po:issue", "ap:po:cancel"}
@@ -123,15 +124,30 @@ def make_templates(client):
 
 def seed_work(client, proj):
     pm(client)
-    soon = (date.today() + timedelta(days=2)).isoformat()
+    today = datetime.now(timezone.utc).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    soon = (today + timedelta(days=2)).isoformat()
     new_task(client, proj, "SOON", assignee_subject="dev1", due_date=soon)
-    new_task(client, proj, "LATE", assignee_subject="dev2", due_date=YESTERDAY)
-    new_task(client, proj, "FAR", assignee_subject="dev1", due_date=(date.today() + timedelta(days=30)).isoformat())
-    new_task(client, proj, "NOBODY", due_date=YESTERDAY)  # no assignee: nobody to remind
-    done = new_task(client, proj, "DONE", assignee_subject="dev1", due_date=YESTERDAY)
+    new_task(client, proj, "LATE", assignee_subject="dev2", due_date=yesterday)
+    new_task(client, proj, "FAR", assignee_subject="dev1", due_date=(today + timedelta(days=30)).isoformat())
+    new_task(client, proj, "NOBODY", due_date=yesterday)  # no assignee: nobody to remind
+    done = new_task(client, proj, "DONE", assignee_subject="dev1", due_date=yesterday)
     client.post(f"{B}/tasks/{done['id']}/status", json={"status": "Completed"})
     client.post(f"{B}/engagements/{proj['engagement_id']}/milestones", json={"title": "TEST DATA ms soon", "due_date": soon})
-    client.post(f"{B}/engagements/{proj['engagement_id']}/milestones", json={"title": "TEST DATA ms late", "due_date": YESTERDAY})
+    client.post(f"{B}/engagements/{proj['engagement_id']}/milestones", json={"title": "TEST DATA ms late", "due_date": yesterday})
+
+
+def set_organization_timezone(db, organization_id="org-a", timezone_name="UTC"):
+    profile = db.scalar(select(OrganizationProfile).where(OrganizationProfile.organization_id == organization_id))
+    if profile is None:
+        profile = OrganizationProfile(
+            organization_id=organization_id,
+            display_name="TEST DATA organization",
+            updated_by="tester",
+        )
+        db.add(profile)
+    profile.timezone = timezone_name
+    db.commit()
 
 
 def messages(db):
@@ -139,6 +155,7 @@ def messages(db):
 
 
 def test_reminders_queue_due_soon_and_overdue_once_per_item_per_day(client, proj, db):
+    set_organization_timezone(db)
     pm(client)
     make_templates(client)
     seed_work(client, proj)
@@ -153,6 +170,7 @@ def test_reminders_queue_due_soon_and_overdue_once_per_item_per_day(client, proj
 
 
 def test_reminders_respect_lead_days_and_the_overdue_switch(client, proj, db):
+    set_organization_timezone(db)
     pm(client)
     make_templates(client)
     seed_work(client, proj)
@@ -164,6 +182,7 @@ def test_reminders_respect_lead_days_and_the_overdue_switch(client, proj, db):
 
 
 def test_reminders_do_nothing_without_templates_and_skip_closed_work(client, proj, db):
+    set_organization_timezone(db)
     pm(client)
     seed_work(client, proj)
     assert client.post(f"{B}/reminders/run").json()["total"] == 0 and messages(db) == []
@@ -178,6 +197,7 @@ def test_reminders_do_nothing_without_templates_and_skip_closed_work(client, pro
 
 
 def test_reminder_run_needs_manage_and_is_audited(client, proj, db):
+    set_organization_timezone(db)
     act(client, "writer", TASK_PERMS - {"delivery:project:manage"})
     assert client.post(f"{B}/reminders/run").status_code == 403
     pm(client)
@@ -186,6 +206,8 @@ def test_reminder_run_needs_manage_and_is_audited(client, proj, db):
 
 
 def test_reminders_are_isolated_per_organization(client, proj, db):
+    set_organization_timezone(db)
+    set_organization_timezone(db, "org-b")
     pm(client)
     make_templates(client)
     seed_work(client, proj)
@@ -194,7 +216,15 @@ def test_reminders_are_isolated_per_organization(client, proj, db):
     assert messages(db) == []
 
 
+def test_reminders_require_an_organization_timezone(client, proj):
+    pm(client)
+    response = client.post(f"{B}/reminders/run")
+    assert response.status_code == 409
+    assert response.json()["detail"]["policy"] == "organization_timezone"
+
+
 def test_reminder_script_runs_for_every_organization(client, proj, db, monkeypatch, capsys):
+    set_organization_timezone(db)
     pm(client)
     make_templates(client)
     seed_work(client, proj)
@@ -215,3 +245,26 @@ def test_reminder_script_runs_for_every_organization(client, proj, db, monkeypat
     assert "'total': 0" in capsys.readouterr().out  # already queued today
     assert len(messages(db)) == 4
     assert script.main(["--database-url", "postgresql://u:secret@h/db"]) == 2  # a password in the URL is refused
+
+
+def test_reminder_script_skips_only_organizations_without_a_timezone(
+    client, proj, db, monkeypatch, capsys
+):
+    set_organization_timezone(db)
+    path = Path(__file__).resolve().parents[1] / "scripts" / "send_deadline_reminders.py"
+    spec = importlib.util.spec_from_file_location("send_deadline_reminders_without_timezone", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    class Engine:
+        def dispose(self):
+            pass
+
+    from asaa_ap import database
+    from asaa_delivery import reminders
+    monkeypatch.setattr(
+        database, "build_session_factory", lambda url=None: (Engine(), lambda: contextlib.nullcontext(db))
+    )
+    monkeypatch.setattr(reminders, "organizations_with_deadlines", lambda _db: ["org-a", "org-b"])
+    assert script.main([]) == 0
+    assert "organization_timezone_not_configured" in capsys.readouterr().out

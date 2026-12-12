@@ -5,12 +5,12 @@ templates `task.due_soon`, `task.overdue`, `milestone.due_soon`, `milestone.over
 other domain notification). Idempotent: the key is kind:item:date, so running the job several times a day queues each reminder once.
 Variables available to templates: item_code, item_title, project_code, due_date, days (until due, or overdue).
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from asaa_ap.org_time import org_today_or_none
+from asaa_ap.org_time import org_today
 from asaa_delivery.models import Engagement, Milestone, Project, Task
 from asaa_notifications import service as notifications
 from asaa_notifications.models import NotificationMessage
@@ -21,7 +21,7 @@ MILESTONE_OPEN = ("Planned", "Delivered")  # Accepted is complete; a Delivered m
 
 def run_reminders(db: Session, org: str, lead_days: int = 3, overdue: bool = True, today: date | None = None, channel: str = "email") -> dict:
     """Queue reminders for one organization in the caller's transaction (the caller commits). Returns counts by kind."""
-    on = today or org_today_or_none(db, org) or datetime.now(timezone.utc).date()
+    on = today if today is not None else org_today(db, org)
     horizon = on + timedelta(days=lead_days)
     counts = {"task.due_soon": 0, "task.overdue": 0, "milestone.due_soon": 0, "milestone.overdue": 0, "already_queued": 0}
 

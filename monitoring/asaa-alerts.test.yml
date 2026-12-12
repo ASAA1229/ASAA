@@ -23,7 +23,7 @@ tests:
               instance: api-1
             exp_annotations:
               summary: "ASAA API instance is not reachable by Prometheus"
-              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+              runbook: "monitoring/runbooks.yml#AsaaApiDown"
 
   - name: healthy traffic raises no alert
     interval: 1m
@@ -67,7 +67,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: "More than 5% of API requests are failing with 5xx"
-              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+              runbook: "monitoring/runbooks.yml#AsaaHighServerErrorRate"
 
   - name: slow requests push p95 over one second
     interval: 1m
@@ -91,7 +91,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: "API p95 latency above 1s (provisional budget)"
-              runbook: "docs/TESTING.md#4-local-measurements-recorded-2026-11-13"
+              runbook: "monitoring/runbooks.yml#AsaaHighLatencyP95"
 
   - name: authentication denial spike
     interval: 1m
@@ -106,7 +106,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: "Sustained spike of 401/403 responses (possible credential misuse or misconfigured client)"
-              runbook: "docs/SECURITY.md#7-audit-and-accountability"
+              runbook: "monitoring/runbooks.yml#AsaaAuthenticationDenialSpike"
 
   - name: in-flight saturation
     interval: 1m
@@ -122,7 +122,7 @@ tests:
               instance: api-1
             exp_annotations:
               summary: "More than 50 requests in flight on one instance (possible pool or worker saturation)"
-              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+              runbook: "monitoring/runbooks.yml#AsaaRequestSaturation"
 
   - name: restart loop
     interval: 1m
@@ -138,7 +138,7 @@ tests:
               instance: api-1
             exp_annotations:
               summary: "API process restarted more than twice in 30 minutes"
-              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+              runbook: "monitoring/runbooks.yml#AsaaFrequentRestarts"
 
   - name: failing readiness probe fires
     interval: 1m
@@ -153,4 +153,4 @@ tests:
               severity: critical
             exp_annotations:
               summary: "Readiness probe is failing (database unavailable); the instance should not receive traffic"
-              runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+              runbook: "monitoring/runbooks.yml#AsaaNotReady"
