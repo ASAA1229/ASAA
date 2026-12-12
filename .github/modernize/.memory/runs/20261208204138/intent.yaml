@@ -1,0 +1,6 @@
+version: 1
+captured_at: "2026-12-08T20:41:38.852Z"
+language: "javascript"
+selected_groups:
+analysis_coverage: "issue-only"
+coverage_source: "default"

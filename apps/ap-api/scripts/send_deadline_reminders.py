@@ -16,6 +16,8 @@ import sys
 import time
 from urllib.parse import urlparse
 
+from fastapi import HTTPException
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -38,7 +40,22 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             with factory() as session:
                 for org in reminders.organizations_with_deadlines(session):
-                    result = reminders.run_reminders(session, org, lead, overdue)
+                    try:
+                        result = reminders.run_reminders(session, org, lead, overdue)
+                    except HTTPException as error:
+                        if not (
+                            error.status_code == 409
+                            and isinstance(error.detail, dict)
+                            and error.detail.get("code") == "policy_not_configured"
+                            and error.detail.get("policy") == "organization_timezone"
+                        ):
+                            raise
+                        print({
+                            "organization": org,
+                            "status": "skipped",
+                            "reason": "organization_timezone_not_configured",
+                        })
+                        continue
                     session.commit()
                     print({"organization": org, **result})
             if not args.interval:
