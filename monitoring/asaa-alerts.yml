@@ -1,6 +1,7 @@
 # Prometheus alert rules for the ASAA API /metrics output (apps/ap-api/src/asaa_ap/observability.py).
 # Thresholds are PROVISIONAL engineering defaults, not owner-approved SLOs. Scrape job name assumed: "asaa-api".
-# Alert routing, on-call ownership and runbook URLs are deployment decisions and are intentionally not configured here.
+# Alert routing and on-call ownership are deployment decisions and are intentionally not configured here.
+# Runbooks: monitoring/runbooks.yml (one entry per alert).
 groups:
   - name: asaa-api
     rules:
@@ -11,7 +12,7 @@ groups:
           severity: critical
         annotations:
           summary: "ASAA API instance is not reachable by Prometheus"
-          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+          runbook: "monitoring/runbooks.yml#AsaaApiDown"
 
       - alert: AsaaHighServerErrorRate
         expr: |
@@ -22,7 +23,7 @@ groups:
           severity: critical
         annotations:
           summary: "More than 5% of API requests are failing with 5xx"
-          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+          runbook: "monitoring/runbooks.yml#AsaaHighServerErrorRate"
 
       - alert: AsaaHighLatencyP95
         expr: |
@@ -32,7 +33,7 @@ groups:
           severity: warning
         annotations:
           summary: "API p95 latency above 1s (provisional budget)"
-          runbook: "docs/TESTING.md#4-local-measurements-recorded-2026-11-13"
+          runbook: "monitoring/runbooks.yml#AsaaHighLatencyP95"
 
       - alert: AsaaAuthenticationDenialSpike
         expr: sum(rate(asaa_http_requests_total{status=~"401|403"}[5m])) > 5
@@ -41,7 +42,7 @@ groups:
           severity: warning
         annotations:
           summary: "Sustained spike of 401/403 responses (possible credential misuse or misconfigured client)"
-          runbook: "docs/SECURITY.md#7-audit-and-accountability"
+          runbook: "monitoring/runbooks.yml#AsaaAuthenticationDenialSpike"
 
       - alert: AsaaRequestSaturation
         expr: asaa_http_requests_in_flight > 50
@@ -50,7 +51,7 @@ groups:
           severity: warning
         annotations:
           summary: "More than 50 requests in flight on one instance (possible pool or worker saturation)"
-          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+          runbook: "monitoring/runbooks.yml#AsaaRequestSaturation"
 
       - alert: AsaaFrequentRestarts
         expr: resets(asaa_process_uptime_seconds[30m]) > 2
@@ -58,7 +59,7 @@ groups:
           severity: warning
         annotations:
           summary: "API process restarted more than twice in 30 minutes"
-          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+          runbook: "monitoring/runbooks.yml#AsaaFrequentRestarts"
 
       - alert: AsaaNotReady
         expr: sum(rate(asaa_http_requests_total{route="/ready",status="503"}[5m])) > 0
@@ -67,4 +68,4 @@ groups:
           severity: critical
         annotations:
           summary: "Readiness probe is failing (database unavailable); the instance should not receive traffic"
-          runbook: "docs/OPERATIONS.md#5-monitoring-and-alerting-requirements"
+          runbook: "monitoring/runbooks.yml#AsaaNotReady"
