@@ -31,15 +31,19 @@ def test_every_alert_has_severity_summary_runbook_and_expression():
     assert len(ALERTS) >= 6
     for rule in ALERTS:
         assert rule["labels"]["severity"] in {"critical", "warning"}, rule["alert"]
-        assert rule["annotations"]["summary"] and rule["annotations"]["runbook"].startswith("docs/"), rule["alert"]
+        assert rule["annotations"]["summary"] and rule["annotations"]["runbook"] == f"monitoring/runbooks.yml#{rule['alert']}", rule["alert"]
         assert rule["expr"].strip()
     assert len({r["alert"] for r in ALERTS}) == len(ALERTS)
 
 
 def test_runbook_references_point_at_existing_documents():
+    runbooks = yaml.safe_load((ROOT / "monitoring" / "runbooks.yml").read_text())["runbooks"]
     for rule in ALERTS:
-        document = rule["annotations"]["runbook"].split("#")[0]
+        document, _, anchor = rule["annotations"]["runbook"].partition("#")
         assert (ROOT / document).exists(), rule["alert"]
+        entry = runbooks.get(anchor)
+        assert entry and entry["meaning"] and entry["check"] and entry["act"], rule["alert"]
+    assert set(runbooks) == {r["alert"] for r in ALERTS}, "every runbook entry must belong to a live alert"
 
 
 def test_every_alert_is_exercised_by_a_promtool_unit_test():

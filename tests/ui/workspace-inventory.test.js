@@ -46,11 +46,13 @@ describe("workspace inventory", () => {
     for (const w of inventory.workspaces.filter(x => x.state === "partial")) expect(w.notes, w.name).toMatch(/NOT implemented|not implemented|no UI|generic|incomplete/i);
   });
 
-  it("documents requirement coverage for every workspace and valid story references", () => {
-    const stories = readFileSync("docs/USER_STORIES.md", "utf8");
+  // docs/USER_STORIES.md was removed by decision (f0d1180); story IDs are now checked for shape and
+  // release-scope consistency within the inventory itself instead of against the deleted document.
+  it("documents requirement coverage for every workspace and well-formed story references", () => {
     for (const w of inventory.workspaces) {
       expect(w.requirement_refs.length, `${w.name} requirement refs`).toBeGreaterThan(0);
-      for (const id of w.story_refs) expect(stories.includes(id), `${w.name}: story ${id} not found in USER_STORIES.md`).toBe(true);
+      expect(new Set(w.story_refs).size, `${w.name}: duplicate story refs`).toBe(w.story_refs.length);
+      for (const id of w.story_refs) expect(id, `${w.name}: malformed story ${id}`).toMatch(/^ASAA-P[0-2]-\d{2}$/);
       if (w.state !== "preview") expect(w.story_refs.length + w.requirement_refs.length, w.name).toBeGreaterThan(1);
     }
   });
