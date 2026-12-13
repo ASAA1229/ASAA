@@ -14,7 +14,7 @@ class ProducerMapping(BaseModel):
     """An ecosystem event producer: the token `azp` (client id) it authenticates with may only emit this source/project/type prefix."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     source: str
-    project: Literal["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO"]
+    project: Literal["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"]
     typePrefix: str
 
     @model_validator(mode="after")

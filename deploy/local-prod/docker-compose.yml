@@ -40,6 +40,9 @@ services:
       ASAA_AP_ECOSYSTEM_JARVIS_AI_GATEWAY_URL: http://host.docker.internal:3100
       ASAA_AP_ECOSYSTEM_TEMPLATES_API_URL: http://host.docker.internal:8201
       ASAA_AP_ECOSYSTEM_PORTFOLIO_URL: http://host.docker.internal:8300
+      ASAA_AP_ECOSYSTEM_CONFIG_SERVER_URL: http://host.docker.internal:8090
+      ASAA_AP_ECOSYSTEM_ASAA_CONFIGURATION_URL: http://host.docker.internal:8290
+      ASAA_AP_ECOSYSTEM_ASAA_CLOUD_CONSOLE_URL: http://host.docker.internal:8080
     volumes:
       - ${ASAA_KEYS_DIR:-../../.local-prod/keys}/jwt_public.pem:/run/keys/jwt_public.pem:ro
       - ../../contracts/ecosystem/v1:/app/contracts/ecosystem/v1:ro
