@@ -72,7 +72,10 @@ def test_aggregates_states_and_never_fails_when_siblings_are_offline(client, mon
     assert rows["jarvis-ai-gateway"]["status"] == "ok" and rows["jarvis-ai-gateway"]["version"] is None
     assert rows["templates-api"]["status"] == "down"
     assert rows["portfolio"]["status"] == "unreachable"
-    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway", "templates-api", "templates-web", "portfolio"}
+    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway", "templates-api", "templates-web", "portfolio",
+                         "config-server", "asaa-configuration", "asaa-cloud-console"}
+    assert rows["config-server"]["project"] == "CONFIGURATION" and rows["asaa-cloud-console"]["project"] == "CLOUD"
+    assert rows["config-server"]["status"] == rows["asaa-cloud-console"]["status"] == "unreachable"  # offline siblings are mapped, not raised
     # Services with neither manifestPath nor healthPath are listed but never probed.
     for portal in ("asaa-portal", "templates-web"):
         assert rows[portal]["status"] == "not-probed" and rows[portal]["version"] is None and rows[portal]["commit"] is None
@@ -386,3 +389,50 @@ def test_service_with_neither_path_is_not_probed_even_with_a_url(client, monkeyp
     monkeypatch.setattr(ecosystem, "transport", fake)
     rows = client.get(URL).json()["services"]
     assert [(r["service"], r["status"]) for r in rows] == [("portfolio-web", "not-probed")] and fake.calls == []
+
+
+def test_probes_forward_the_triggering_request_id_across_the_probe_threads(client, monkeypatch):
+    from asaa_ap.observability import REQUEST_ID
+    as_p(client)
+    seen = []
+
+    def recording(url, timeout):
+        seen.append((url, REQUEST_ID.get()))
+        raise ConnectionRefusedError("refused")
+
+    monkeypatch.setattr(ecosystem, "transport", recording)
+    response = client.get(URL, headers={"X-Request-ID": "trace-ecosystem-0001"})
+    assert response.status_code == 200 and response.headers["x-request-id"] == "trace-ecosystem-0001"
+    assert seen and {rid for _, rid in seen} == {"trace-ecosystem-0001"}
+    assert any(url.startswith("http://127.0.0.1:8443/") for url, _ in seen)  # CONFIGURATION config-server (development port) is probed
+    assert any(url.startswith("http://127.0.0.1:8080/") for url, _ in seen)  # CLOUD console is probed
+
+
+def test_default_transport_sends_the_correlation_header_only_inside_a_request(monkeypatch):
+    import io
+    import urllib.request
+    from asaa_ap.observability import REQUEST_ID
+    sent = []
+
+    class FakeResponse(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            sent.append(request.get_header("X-request-id"))
+            return FakeResponse(b"{}")
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: FakeOpener())
+    ecosystem.default_transport("http://127.0.0.1:1/x", 1.0)
+    token = REQUEST_ID.set("trace-outbound-01")
+    try:
+        ecosystem.default_transport("http://127.0.0.1:1/x", 1.0)
+    finally:
+        REQUEST_ID.reset(token)
+    assert sent == [None, "trace-outbound-01"]
