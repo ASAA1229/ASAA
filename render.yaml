@@ -7,6 +7,7 @@ services:
     name: asaa-api
     runtime: docker
     plan: free
+    region: singapore # same region as the Neon database (sin1)
     dockerContext: apps/ap-api
     dockerfilePath: apps/ap-api/Dockerfile
     branch: main
