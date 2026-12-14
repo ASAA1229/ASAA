@@ -25,6 +25,7 @@ Calculation: (4 × 0.50 + 1 × 0.75) / 5 = 55.0%. Previous estimates are histori
 
 ## Previous-day activity — 13 December
 
+- GitHub activity: 7 commits on new; 5 merged PRs (#50–#54).
 - PR #54 merged from fix-ecosystem-registry-tracing into new at 14:50:55 IST. Merge commit: eaae659db2fff6f2f879dcfdff4c956a1672d815. Change: register CONFIGURATION and CLOUD in the ecosystem and forward X-Request-ID on status probes.
 - PRs #50–#53 also merged during the reporting window for baseline documentation and branch synchronization. PR #50's change-control check failed because owner-authorized-promotion was absent; see governance risk below.
 - No issues or PRs remain open in the current snapshot.
