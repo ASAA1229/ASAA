@@ -44,7 +44,7 @@ The reporting-window Actions query returned 12 runs: 9 success and 3 failure. Th
 
 - Repository: public, unarchived; default branch main.
 - Standard branches present: fix, test, new, dev, main.
-- Current heads: main da2e57c10b849215a4750ec04507e26710a403a4; dev 832af1ee549696bd7040f124baee8bccd7565fe4; new eaae659db2fff6f2f879dcfdff4c956a1672d815; fix and test both 8f50711d4bcd8f06dbc3820c1127ac7616f0d302.
+- Branch heads at code-evidence snapshot before this documentation-only update: main da2e57c10b849215a4750ec04507e26710a403a4; dev 832af1ee549696bd7040f124baee8bccd7565fe4; new eaae659db2fff6f2f879dcfdff4c956a1672d815; fix and test both 8f50711d4bcd8f06dbc3820c1127ac7616f0d302.
 - Open issues: 0. Open PRs: 0. GitHub releases: none.
 - Automated dependency audits passed on the current new head. Dependabot/code-scanning alert dashboard access was not available in this inspection: NOT VERIFIED.
 - Detailed branch-protection rules and mandatory review/status-check enforcement: NOT VERIFIED.
