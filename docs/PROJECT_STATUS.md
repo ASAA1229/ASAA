@@ -1,37 +1,62 @@
 # ASAA — Enterprise Project Integration Platform — Project Status
 
-**Last documentation review:** 2026-12-13  
-**Working branch:** `new`  
-**Documentation-only pass:** Yes; no source code, configuration, workflow, test, dependency or deployment files were changed.
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 00:00–23:59 Asia/Kolkata  
+**Working branch:** new  
+**Code evidence head before this documentation update:** eaae659db2fff6f2f879dcfdff4c956a1672d815
 
-## Purpose
+## Progress
 
-An enterprise platform bringing organizational operations, people/process workflows, integrations, governance and project coordination into a coherent platform. Keep the ASAA name in all policy and product wording.
+**Current evidence-based progress: 55.0%** across five registered epics.
 
-## Progress baseline
+Scoring: VERIFIED COMPLETE = 1.00; IMPLEMENTED BUT NOT VERIFIED = 0.75; PARTIALLY COMPLETE = 0.50; NOT STARTED = 0; BLOCKED = 0. Each registered epic is equally weighted. Progress is an implementation-coverage indicator, not release approval.
 
-- Previous recorded estimate: **64% (historical estimate dated 2026-11-20; not a current measurement)**.
-- Current percentage: **Not recalculated.** The historical estimate must not be presented as today's verified completion.
-- Current overall status: **Active documentation recovery; implementation status requires evidence-based revalidation.**
+Calculation: (4 × 0.50 + 1 × 0.75) / 5 = 55.0%. Previous estimates are historical and are not comparable to this evidence-based baseline.
 
-## Workstream status
+## Component status
 
-| Workstream | Status | Required evidence |
+| Epic | State | Evidence / remaining acceptance |
 |---|---|---|
-| Requirements and scope | Revalidation required | Approved requirements, scope boundaries and acceptance criteria |
-| Development | Not re-assessed | Feature-to-code traceability and open implementation items |
-| Testing | Not re-assessed | Unit, integration, end-to-end, security and regression results |
-| DevOps / CI | Not re-assessed | Pipeline configuration references and recent run outcomes |
-| Operations | Not re-assessed | Monitoring, logging, backup, recovery and support procedures |
-| Release readiness | Not assessed | Release checklist, security review, test evidence and rollback plan |
+| ASAA-EPIC-01 — Enterprise platform foundation | PARTIALLY COMPLETE | API, web and PostgreSQL integration suites pass; enterprise identity, complete domain coverage and production operation remain open. |
+| ASAA-EPIC-02 — People and organizational operations | PARTIALLY COMPLETE | API and PostgreSQL tests pass; real identity-provider, HR/payroll UAT and operational acceptance remain unverified. |
+| ASAA-EPIC-03 — Finance and business operations | PARTIALLY COMPLETE | API quality and database integration pass; finance workflow acceptance and business UAT are not evidenced. |
+| ASAA-EPIC-04 — Integration and governance | PARTIALLY COMPLETE | Ecosystem registry integration for CONFIGURATION/CLOUD and request-ID propagation merged; full consumer runtime acceptance remains open. |
+| ASAA-EPIC-05 — Quality, delivery and operational readiness | IMPLEMENTED BUT NOT VERIFIED | Current CI, dependency audit, E2E, migration, backup/restore and deployment rehearsal pass; production rollout, RPO/RTO and owner acceptance are absent. |
 
-## Next review
+## Previous-day activity — 13 December
 
-1. Reconcile this document with the current implementation and approved requirements.
-2. Update each epic and pending-work item with evidence, owner and dependency.
-3. Recalculate progress only from verifiable acceptance criteria; do not infer completion from file presence.
-4. Record testing and CI outcomes with run links and timestamps.
+- PR #54 merged from fix-ecosystem-registry-tracing into new at 14:50:55 IST. Merge commit: eaae659db2fff6f2f879dcfdff4c956a1672d815. Change: register CONFIGURATION and CLOUD in the ecosystem and forward X-Request-ID on status probes.
+- PRs #50–#53 also merged during the reporting window for baseline documentation and branch synchronization. PR #50's change-control check failed because owner-authorized-promotion was absent; see governance risk below.
+- No issues or PRs remain open in the current snapshot.
 
-## Change control
+## CI evidence
 
-Documentation changes are made on `new`. Promotion must follow `new → dev → main` through pull requests; do not skip stages or merge automatically.
+All four current new-head workflows passed on code head eaae659db2fff6f2f879dcfdff4c956a1672d815:
+
+- API quality: run 49092116685 — PASS; API compile/tests, migration upgrade/downgrade and Python dependency audit.
+- PostgreSQL integration: run 49092116750 — PASS; complete API/integration suite, migrations, backup/restore, readiness and load budget.
+- Web CI: run 49092116658 — PASS; lint, identity transport tests, accessibility tests, production build, dependency audit and browser E2E.
+- Deployment rehearsal: run 49092116725 — PASS; rehearsal result artifact uploaded. This is not a production deployment.
+
+The reporting-window Actions query returned 12 runs: 9 success and 3 failure. The failures were Organization gates/change-control checks on earlier promotion/baseline PRs, not failures of the four current new-head application workflows. PR #50's run 49018605116 failed because the new-to-dev promotion lacked the required owner authorization label and its body omitted required sections.
+
+## Current-state snapshot
+
+- Repository: public, unarchived; default branch main.
+- Standard branches present: fix, test, new, dev, main.
+- Current heads: main da2e57c10b849215a4750ec04507e26710a403a4; dev 832af1ee549696bd7040f124baee8bccd7565fe4; new eaae659db2fff6f2f879dcfdff4c956a1672d815; fix and test both 8f50711d4bcd8f06dbc3820c1127ac7616f0d302.
+- Open issues: 0. Open PRs: 0. GitHub releases: none.
+- Automated dependency audits passed on the current new head. Dependabot/code-scanning alert dashboard access was not available in this inspection: NOT VERIFIED.
+- Detailed branch-protection rules and mandatory review/status-check enforcement: NOT VERIFIED.
+- Jenkins execution: NOT VERIFIED; no connected Jenkins evidence was available.
+- No deployment or release was recorded.
+
+## Highest-impact remaining work
+
+1. Complete identity/SSO/MFA integration and real-user acceptance.
+2. Finish finance and people workflow UAT with named business acceptance evidence.
+3. Verify ecosystem consumers end-to-end, including Configuration and CLOUD service discovery.
+4. Define production monitoring, secrets, RPO/RTO, restore ownership and incident procedures.
+5. Obtain release approval for an exact candidate after all mandatory gates pass.
+
+Branch promotion remains owner-controlled and is not a project blocker. Paid Nexus integration remains intentionally paused and is not a blocker. No promotion, merge, deployment, setting change or implementation change was performed by this monitoring update.
