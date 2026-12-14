@@ -1,21 +1,21 @@
 # Release Readiness — ASAA — Enterprise Project Integration Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`  
-**Overall assessment:** **Not assessed — evidence collection required.**
+**Review date:** 2026-12-14  
+**Evidence branch/head:** new / eaae659db2fff6f2f879dcfdff4c956a1672d815  
+**Overall assessment:** **NO-GO — automated validation is strong, but production and owner-acceptance gates remain open.**
 
-| Gate | Required evidence | Status |
+| Gate | State | Evidence |
 |---|---|---|
-| Scope freeze | Approved release scope and exclusions | Not assessed |
-| Requirements | Acceptance criteria mapped to delivered capabilities | Not assessed |
-| Development | No unresolved release-blocking implementation defects | Not assessed |
-| Testing | Required unit, integration, end-to-end, regression and security tests pass | Not assessed |
-| CI / DevOps | Required CI jobs pass; skipped jobs explained; artifacts traceable | Not assessed |
-| Security | Authentication, authorization, secrets, dependency and threat reviews complete | Not assessed |
-| Operations | Monitoring, logs, backup, restore and incident procedures documented | Not assessed |
-| Rollback | Tested rollback or recovery procedure and accountable owner | Not assessed |
-| Approval | Required reviewers approve the exact release candidate | Not assessed |
+| Scope and requirements | PARTIALLY COMPLETE | Five epics are registered; complete acceptance mapping and scope freeze remain open. |
+| Development | PARTIALLY COMPLETE | Core API/web/DB paths are exercised; enterprise domain and live integrations remain incomplete. |
+| Automated testing | VERIFIED COMPLETE for current CI scope | API 49092116685, PostgreSQL 49092116750 and Web 49092116658 passed on the evidence head. |
+| Automated dependency security | VERIFIED COMPLETE for current CI scope | API and web dependency audits passed in the above runs. External alert dashboard: NOT VERIFIED. |
+| CI and artifact/rehearsal | VERIFIED COMPLETE for current CI scope | Deployment rehearsal 49092116725 passed and uploaded a result artifact. No production deployment occurred. |
+| Operations and recovery | IMPLEMENTED BUT NOT VERIFIED | PostgreSQL backup/restore passed in CI; production monitoring, RPO/RTO and incident exercise remain open. |
+| Rollback | NOT VERIFIED | Production rollback/recovery drill not evidenced. |
+| Owner approval | NOT STARTED | No exact release-candidate approval evidence. |
+| Jenkins | NOT VERIFIED | No connected Jenkins execution evidence was available. |
 
 ## Release decision
 
-No release approval is implied by this document. A release is ready only after all mandatory gates have evidence and the designated approvers accept the release candidate. Promotion must follow `new → dev → main` through pull requests.
+Do not release or deploy. The current new-head automated workflows pass, but production identity, business UAT, operations, recovery targets and owner approval are not complete. Promotion follows owner-controlled new → dev → main; no promotion was performed here.
