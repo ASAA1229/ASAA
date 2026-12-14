@@ -1,23 +1,17 @@
 # Epic Status — ASAA — Enterprise Project Integration Platform
 
-**Review date:** 2026-12-13  
-**Branch:** `new`
+**Review date:** 2026-12-14  
+**Reporting window:** 2026-12-13 00:00–23:59 Asia/Kolkata  
+**Evidence head:** new / eaae659db2fff6f2f879dcfdff4c956a1672d815
 
-This is the current documentation tracking view. Epic states below are planning/revalidation states, not claims that implementation has been completed.
+| Epic | State | Score | Current evidence | Next acceptance |
+|---|---|---:|---|---|
+| ASAA-EPIC-01 — Enterprise platform foundation | PARTIALLY COMPLETE | 0.50 | API, web and PostgreSQL suites pass (49092116685, 49092116658, 49092116750). | Full enterprise identity and domain acceptance. |
+| ASAA-EPIC-02 — People and organizational operations | PARTIALLY COMPLETE | 0.50 | API, migration and PostgreSQL tests pass (49092116750). | Real identity and HR/payroll UAT. |
+| ASAA-EPIC-03 — Finance and business operations | PARTIALLY COMPLETE | 0.50 | API and PostgreSQL integration pass. | Finance workflow and reconciliation UAT. |
+| ASAA-EPIC-04 — Integration and governance | PARTIALLY COMPLETE | 0.50 | PR #54 / commit eaae659 registers CONFIGURATION and CLOUD; request-ID propagation; PR workflow 49089387737 passed. | End-to-end consumer and live manifest/event acceptance. |
+| ASAA-EPIC-05 — Quality, delivery and operational readiness | IMPLEMENTED BUT NOT VERIFIED | 0.75 | Four current new-head workflows passed, including audit, E2E, migration, backup/restore and deployment rehearsal. | Production operations, RPO/RTO, incident drill and owner approval. |
 
-| Epic | Name | Status | Exit evidence |
-|---|---|---|---|
-| ASAA-EPIC-01 | Enterprise platform foundation | Planned / revalidation required | Approved scope, acceptance criteria, implementation traceability and test evidence |
-| ASAA-EPIC-02 | People and organizational operations | In progress / evidence review required | Approved scope, acceptance criteria, implementation traceability and test evidence |
-| ASAA-EPIC-03 | Finance and business operations | In progress / evidence review required | Approved scope, acceptance criteria, implementation traceability and test evidence |
-| ASAA-EPIC-04 | Integration and governance | Planned / revalidation required | Approved scope, acceptance criteria, implementation traceability and test evidence |
-| ASAA-EPIC-05 | Quality, delivery and operational readiness | Planned / revalidation required | Approved scope, acceptance criteria, implementation traceability and test evidence |
+**Overall:** 55.0% = (0.50 + 0.50 + 0.50 + 0.50 + 0.75) / 5.
 
-## Status rules
-
-- **Planned:** accepted scope exists; implementation has not been verified.
-- **In progress:** some work is known, but completion requires traceable acceptance evidence.
-- **Blocked:** a documented dependency prevents progress; record the dependency and owner.
-- **Complete:** all acceptance criteria pass and required test/release evidence is linked.
-
-No epic is marked complete by this documentation pass.
+A score is not a release decision. No epic is fully accepted for production.
