@@ -65,6 +65,6 @@ Branch promotion remains owner-controlled and is not a project blocker. Paid Nex
 
 ## Monitoring addendum — 2026-12-15
 
-**Previous-day window:** 2026-12-14 00:00–23:59 Asia/Kolkata. No qualifying commits, merges, PR/issue changes or Actions runs were found in that window. The `new` head remains `f21c7d0ff29a4ce4712d82b30f2bc62799d6210a`; no code-evidence change was detected. The 55.0% score and all five epic states remain unchanged.
+**Previous-day window:** 2026-12-14 00:00–23:59 Asia/Kolkata. No qualifying commits, merges, PR/issue changes or Actions runs were found in that window. The application-code evidence head remains `f21c7d0ff29a4ce4712d82b30f2bc62799d6210a`; the `new` branch now contains this monitoring addendum as documentation-only commits. No application-code change was detected. The 55.0% score and all five epic states remain unchanged.
 
 **Current-state snapshot (2026-12-15 08:17 IST):** PR #55 is open from `fix-render-blueprint` to `new`, head `6b02f794e8912822b817f8af585394694d6006f3`, adding the Singapore region to the Render blueprint. It was created on 2026-12-15 at 01:43 IST, outside the reporting window. Organization gates run 49382072596 passed; this is not an application deployment or runtime verification. No release or deployment is recorded.
