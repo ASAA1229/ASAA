@@ -32,7 +32,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 MAX_DATA_BYTES = 16 * 1024
 MAX_BODY_BYTES = 32 * 1024  # envelope plus data; the ASGI hardening layer enforces the same limit on the wire
-Project = Literal["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO"]
+Project = Literal["ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"]
 Severity = Literal["info", "warning", "critical"]
 CORRELATION = re.compile(r"^[A-Za-z0-9._-]{8,64}\Z")
 SECURITY_SEGMENT = "security"
@@ -46,7 +46,7 @@ class EventEnvelope(Strict):
     specversion: Literal["asaa.event.v1"]
     id: uuid.UUID
     source: str = Field(pattern=r"^[a-z][a-z0-9-]{1,39}$")
-    type: str = Field(max_length=120, pattern=r"^(asaa|jarvis|templates|portfolio|ci)\.[a-z0-9-]+(\.[a-z0-9-]+){1,3}$")
+    type: str = Field(max_length=120, pattern=r"^(asaa|jarvis|templates|portfolio|configuration|cloud|ci)\.[a-z0-9-]+(\.[a-z0-9-]+){1,3}$")
     time: datetime
     orgId: str = Field(min_length=1, max_length=128)
     project: Project
