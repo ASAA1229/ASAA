@@ -66,7 +66,7 @@ async function discovery() {
   const response = await fetch(AUTHORITY + "/.well-known/openid-configuration");
   if (!response.ok) throw new Error("The identity provider discovery endpoint is unavailable.");
   const metadata = await response.json();
-  if (!metadata.authorization_endpoint || !metadata.token_endpoint || !metadata.jwks_uri || metadata.issuer !== AUTHORITY) throw new Error("The identity provider metadata is incomplete or its issuer does not match the configured authority.");
+  if (!metadata.authorization_endpoint || !metadata.token_endpoint || !metadata.jwks_uri || String(metadata.issuer || "").replace(/\/$/, "") !== AUTHORITY) throw new Error("The identity provider metadata is incomplete or its issuer does not match the configured authority.");
   assertHttps(metadata.authorization_endpoint, "OIDC authorization endpoint");
   assertHttps(metadata.token_endpoint, "OIDC token endpoint");
   assertHttps(metadata.jwks_uri, "OIDC JWKS endpoint");
