@@ -186,3 +186,24 @@
 ## E. Completion and release gates
 
 A backlog item is not complete until code exists, automated tests pass, existing workflows remain intact, server-side authorization is tested, documentation is updated, and business acceptance is recorded where required. Production readiness additionally requires monitoring, backup/restore, incident ownership, security review and exact-candidate approval.
+
+
+## F. Additional API domain modules found during repository inspection
+
+The API source tree also contains these existing domain packages. Their presence is evidence of implementation structure, not proof of complete feature behavior or production readiness. Each requires route/model/test/authorization mapping:
+
+- `asaa_attendance` — attendance domain.
+- `asaa_banking` — banking domain.
+- `asaa_delivery` — delivery domain.
+- `asaa_governance` — governance domain.
+- `asaa_identity` — identity domain.
+- `asaa_integration` — integration domain.
+- `asaa_notifications` — notification domain.
+- `asaa_payables` — accounts payable domain.
+- `asaa_people` — people domain.
+- `asaa_registers` — register domain.
+- `asaa_reports` — reporting domain.
+- `asaa_workforce_finance` — workforce finance domain.
+
+### Required next inspection
+For each package, inventory routers, services, models, schemas, migrations, permissions, audit behavior, test coverage, API documentation and cross-domain dependencies. Classify actual operations as implemented, partial, missing or not verified. Reconcile these packages with the web workspaces so the enterprise backlog does not create duplicate modules or duplicate data models.
