@@ -31,10 +31,10 @@ def session(tmp_path):
     engine.dispose()
 
 
-def add_event(session, org, age_days, event_id=None):
+def add_event(session, org, age_days, event_id=None, now=NOW):
     session.add(IntegrationEvent(id=event_id or f"e-{org}-{age_days}-{len(session.new)}", organization_id=org, source="jarvis", type="jarvis.task.done",
-                                 project="JARVIS", severity="info", declared_severity="info", occurred_at=NOW - timedelta(days=age_days),
-                                 received_at=NOW - timedelta(days=age_days), data={"marker": "keep-out-of-audit"}, received_by="svc"))
+                                 project="JARVIS", severity="info", declared_severity="info", occurred_at=now - timedelta(days=age_days),
+                                 received_at=now - timedelta(days=age_days), data={"marker": "keep-out-of-audit"}, received_by="svc"))
 
 
 def test_purge_removes_only_events_past_retention_and_audits_counts(session):
@@ -72,7 +72,8 @@ def test_purge_cli_uses_the_configured_default_and_the_given_database(tmp_path, 
     engine = create_engine(f"sqlite:///{db}")
     Base.metadata.create_all(engine)
     with sessionmaker(bind=engine)() as s:
-        add_event(s, "org-a", 0)
+        # The purge CLI measures age against the real clock, so this "recent" event must be recent today.
+        add_event(s, "org-a", 0, now=datetime.now(timezone.utc))
         old = datetime.now(timezone.utc) - timedelta(days=400)
         s.add(IntegrationEvent(id="old", organization_id="org-a", source="jarvis", type="jarvis.task.done", project="JARVIS", severity="info",
                                declared_severity="info", occurred_at=old, received_at=old, data={}, received_by="svc"))
