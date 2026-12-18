@@ -12,7 +12,7 @@ services:
     dockerfilePath: apps/ap-api/Dockerfile
     branch: main
     healthCheckPath: /ready
-    dockerCommand: sh -c "alembic upgrade head && uvicorn asaa_ap.main:app --host 0.0.0.0 --port $PORT --proxy-headers"
+    dockerCommand: sh scripts/render-start.sh
     envVars:
       - key: ASAA_AP_ENVIRONMENT
         value: production
