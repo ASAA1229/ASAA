@@ -4,6 +4,7 @@ Standalone rule: this never fails because a sibling is offline. Each service is 
 validated against the service-manifest contract and cached briefly. Only http(s) to loopback is contacted unless the host is
 listed in ASAA_AP_ECOSYSTEM_ALLOWED_HOSTS. Base URLs can be overridden with ASAA_AP_ECOSYSTEM_<SERVICE>_URL.
 """
+import contextvars
 import ipaddress
 import json
 import os
@@ -21,6 +22,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends
 
 from asaa_ap.config import get_settings
+from asaa_ap.observability import REQUEST_ID
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.manifest import SERVICE_ID, build_manifest
 
@@ -30,7 +32,7 @@ PROBE_TIMEOUT_SECONDS = 2.0
 CACHE_TTL_SECONDS = 15.0
 MAX_BODY_BYTES = 64 * 1024
 REGISTRY_RELATIVE = Path("contracts") / "ecosystem" / "v1" / "ecosystem-registry.json"
-PROJECTS = {"ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO"}
+PROJECTS = {"ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"}
 STATES = {"ok", "degraded", "down"}
 _SERVICE = re.compile(r"^[a-z][a-z0-9-]{1,39}\Z")
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9.-]{1,63}\Z")
@@ -139,7 +141,11 @@ def default_transport(url: str, timeout: float) -> tuple[int, bytes]:
     """GET with a single monotonic deadline covering connect, headers and every body chunk; no proxies, no redirects."""
     deadline = time.monotonic() + timeout
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "asaa-ecosystem-status/1"})
+    headers = {"Accept": "application/json", "User-Agent": "asaa-ecosystem-status/1"}
+    request_id = REQUEST_ID.get()
+    if request_id:  # correlation header of the ecosystem registry: the probe carries the id of the request that triggered it
+        headers["X-Request-ID"] = request_id
+    request = urllib.request.Request(url, headers=headers)
 
     def read_all(response) -> bytes:
         chunks, size = [], 0
@@ -283,7 +289,7 @@ def collect() -> dict:
     if targets:
         pool = ThreadPoolExecutor(max_workers=min(8, len(targets)), thread_name_prefix="ecosystem-probe")
         try:
-            futures = [pool.submit(probe, code, service, allowed, insecure) for code, service in targets]
+            futures = [pool.submit(contextvars.copy_context().run, probe, code, service, allowed, insecure) for code, service in targets]
             wait(futures, timeout=PROBE_TIMEOUT_SECONDS + 1.0)  # hard wall-clock bound for the whole fan-out
             for (code, service), future in zip(targets, futures):
                 services.append(future.result() if future.done() and future.exception() is None
@@ -296,7 +302,7 @@ def collect() -> dict:
 
 
 def _spawn(target) -> None:
-    threading.Thread(target=target, name="ecosystem-refresh", daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(target,), name="ecosystem-refresh", daemon=True).start()
 
 
 def _refresh(event: threading.Event) -> dict:

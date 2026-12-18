@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Seed the four ecosystem projects (ASAA, JARVIS, TEMPLATES, PORTFOLIO) into the `project` register of one organization.
+"""Seed the ecosystem projects (ASAA, JARVIS, TEMPLATES, PORTFOLIO, CONFIGURATION, CLOUD) into the `project` register of one organization.
 
 Idempotent: a project whose code already exists in that organization's project register (any revision) is left untouched.
 Records are created as Draft (maker-checker: a seeded record must still be submitted and independently approved by people)
@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT.parents[1] / "contracts" / "ecosystem" / "v1" / "ecosystem-registry.json"
-TITLES = {"ASAA": "ASAA Enterprise Operating Platform", "JARVIS": "JARVIS", "TEMPLATES": "Templates", "PORTFOLIO": "Portfolio"}
+TITLES = {"ASAA": "ASAA Enterprise Operating Platform", "JARVIS": "JARVIS", "TEMPLATES": "Templates", "PORTFOLIO": "Portfolio", "CONFIGURATION": "Configuration", "CLOUD": "ASAA Cloud"}
 DEFAULT_OWNER = "system:ecosystem-seed"
 
 

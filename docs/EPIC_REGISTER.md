@@ -1,42 +1,44 @@
 # Epic Register — ASAA — Enterprise Project Integration Platform
 
-**Review date:** 2026-12-13
+**Evidence review:** 2026-12-14  
+**Reporting window:** 2026-12-13 Asia/Kolkata  
+**Evidence branch/head:** new / eaae659db2fff6f2f879dcfdff4c956a1672d815
 
 ## ASAA-EPIC-01 — Enterprise platform foundation
 
-- **Objective:** Define and maintain the platform architecture, core domains, shared contracts and integration boundaries.
-- **Status:** Planned / revalidation required
-- **Required artefacts:** epic scope, user stories, acceptance criteria, dependencies, implementation references, test evidence and release notes.
-- **Completion rule:** mark complete only when every approved acceptance criterion is verified and evidence is linked.
+- **Objective:** Maintain platform architecture, core domains, shared contracts and integration boundaries.
+- **State:** PARTIALLY COMPLETE
+- **Evidence:** API quality run 49092116685 and PostgreSQL integration run 49092116750 passed on the evidence head. Web CI run 49092116658 also passed.
+- **Remaining:** Complete enterprise identity, domain acceptance, production operations and cross-service runtime verification.
 
 ## ASAA-EPIC-02 — People and organizational operations
 
-- **Objective:** Document people, onboarding, access, leave, attendance, payroll and organizational workflows already represented by the platform.
-- **Status:** In progress / evidence review required
-- **Required artefacts:** epic scope, user stories, acceptance criteria, dependencies, implementation references, test evidence and release notes.
-- **Completion rule:** mark complete only when every approved acceptance criterion is verified and evidence is linked.
+- **Objective:** Deliver people, onboarding, access, leave, attendance, payroll and organizational workflows.
+- **State:** PARTIALLY COMPLETE
+- **Evidence:** API and PostgreSQL test suites, migration checks and backup/restore passed in run 49092116750.
+- **Remaining:** Real identity-provider acceptance, complete HR/payroll workflow UAT and business-owner sign-off.
 
 ## ASAA-EPIC-03 — Finance and business operations
 
-- **Objective:** Track supplier, accounts receivable, purchasing, payables, expenses and related business workflows.
-- **Status:** In progress / evidence review required
-- **Required artefacts:** epic scope, user stories, acceptance criteria, dependencies, implementation references, test evidence and release notes.
-- **Completion rule:** mark complete only when every approved acceptance criterion is verified and evidence is linked.
+- **Objective:** Deliver supplier, accounts receivable, purchasing, payables, expenses and related business workflows.
+- **State:** PARTIALLY COMPLETE
+- **Evidence:** API quality and PostgreSQL integration checks passed; no business UAT evidence was found.
+- **Remaining:** End-to-end finance scenarios, reconciliation and accountable business acceptance.
 
 ## ASAA-EPIC-04 — Integration and governance
 
 - **Objective:** Define integration events, ownership, approvals, auditability, security and cross-project governance.
-- **Status:** Planned / revalidation required
-- **Required artefacts:** epic scope, user stories, acceptance criteria, dependencies, implementation references, test evidence and release notes.
-- **Completion rule:** mark complete only when every approved acceptance criterion is verified and evidence is linked.
+- **State:** PARTIALLY COMPLETE
+- **Evidence:** PR #54 merged at 2026-12-13 14:50:55 IST; merge commit eaae659db2fff6f2f879dcfdff4c956a1672d815. It registers CONFIGURATION and CLOUD and forwards X-Request-ID on probes. Organization gates run 49089387737 passed on the integration PR.
+- **Remaining:** Verify each consumer against live service manifests/events and complete owner-approved change-control evidence.
 
 ## ASAA-EPIC-05 — Quality, delivery and operational readiness
 
 - **Objective:** Establish measurable CI, testing, observability, backup/recovery and release evidence.
-- **Status:** Planned / revalidation required
-- **Required artefacts:** epic scope, user stories, acceptance criteria, dependencies, implementation references, test evidence and release notes.
-- **Completion rule:** mark complete only when every approved acceptance criterion is verified and evidence is linked.
+- **State:** IMPLEMENTED BUT NOT VERIFIED
+- **Evidence:** Runs 49092116685, 49092116750, 49092116658 and 49092116725 passed. Automated dependency audits, E2E, migration, backup/restore and deployment rehearsal passed.
+- **Remaining:** Production environment, operational monitoring, defined RPO/RTO, incident exercise and exact-candidate approval.
 
-## Register maintenance
+## Completion rule
 
-Add new epics only when they represent a distinct outcome. Keep detailed tasks in the pending-work register and preserve stable epic identifiers once adopted.
+Use the five evidence states in PROJECT_STATUS.md. A passing sub-suite does not complete a larger epic unless every approved acceptance criterion is covered. Preserve epic identifiers.

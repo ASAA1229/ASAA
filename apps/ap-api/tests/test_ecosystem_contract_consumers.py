@@ -13,8 +13,11 @@ from tests.integration_support import PRODUCERS, URL, WRITER, as_producer, envel
 
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACTS = ROOT / "contracts" / "ecosystem" / "v1"
-FILES = ["ecosystem-registry.json", "event-envelope.schema.json", "service-manifest.schema.json"]
-SIBLINGS = {"portfolio": "portfolio/contracts/asaa-ecosystem/v1", "JARVIS": "JARVIS/contracts/asaa-ecosystem/v1", "Templates": "Templates/contracts/asaa-ecosystem/v1"}
+FILES = ["ecosystem-registry.json", "ecosystem-registry.schema.json", "event-envelope.schema.json", "service-manifest.schema.json"]
+# Portfolio is paused: its copy is refreshed when it resumes, so it is not compared here (its registry entry is unchanged).
+SIBLINGS = {"JARVIS": "JARVIS/contracts/asaa-ecosystem/v1", "Templates": "Templates/contracts/asaa-ecosystem/v1",
+            "Configuration": "Configuration/contracts/asaa-ecosystem/v1", "cloud": "cloud/contracts/asaa-ecosystem/v1"}
+ALL_PROJECTS = {"ASAA", "JARVIS", "TEMPLATES", "PORTFOLIO", "CONFIGURATION", "CLOUD"}
 
 
 def load(path):
@@ -29,6 +32,20 @@ def test_sibling_contract_copies_match_asaa_semantically(name, rel, file):
     if sibling is None:
         pytest.skip(f"{name} checkout not available")
     assert load(sibling) == load(CONTRACTS / file), f"{name} copy of {file} drifted from ASAA (formatting differences are ignored)"
+
+
+def test_registry_is_valid_against_its_schema_and_lists_every_project():
+    registry = load(CONTRACTS / "ecosystem-registry.json")
+    jsonschema.Draft202012Validator(load(CONTRACTS / "ecosystem-registry.schema.json")).validate(registry)
+    codes = [p["code"] for p in registry["projects"]]
+    assert sorted(codes) == sorted(ALL_PROJECTS) and len(codes) == len(set(codes))
+    services = [s["service"] for p in registry["projects"] for s in p["services"]]
+    assert len(services) == len(set(services)), "service ids must be unique across the ecosystem"
+    assert registry["contracts"]["correlationHeader"] == "X-Request-ID"
+    for name in ("service-manifest.schema.json", "event-envelope.schema.json"):
+        assert set(load(CONTRACTS / name)["properties"]["project"]["enum"]) == ALL_PROJECTS, name
+    from asaa_integration import ecosystem
+    assert ecosystem.PROJECTS == ALL_PROJECTS  # the status endpoint probes every registered project
 
 
 def test_registry_projects_are_valid_envelope_projects():
