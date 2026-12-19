@@ -135,6 +135,8 @@ test.describe("keyboard-only operation", () => {
   test("sign-in can be completed with the keyboard alone", async ({ page }) => {
     await page.goto("/");
     await page.getByPlaceholder("https://api.your-domain.com").focus();
+    // Replace the prefilled default endpoint (select all, then type), as a keyboard user would.
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.insertText(API);
     await page.keyboard.press("Tab");
     // skip optional controls until the token field is focused
