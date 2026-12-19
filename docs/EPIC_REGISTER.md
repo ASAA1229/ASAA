@@ -42,3 +42,9 @@
 ## Completion rule
 
 Use the five evidence states in PROJECT_STATUS.md. A passing sub-suite does not complete a larger epic unless every approved acceptance criterion is covered. Preserve epic identifiers.
+
+
+## Code sync addendum — 2026-12-19
+
+- ASAA-EPIC-01: SSO issuer handling fixed for trailing slashes (PR #59). State unchanged.
+- ASAA-EPIC-05: Render free-tier blueprint and start script merged (PRs #55, #62); retention test made clock-independent (PR #58). Push CI on `08781dc` passed (50388516545, 50388516832, 50388516630). No hosted deployment evidenced. State unchanged.

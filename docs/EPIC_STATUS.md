@@ -26,6 +26,20 @@ No 2026-12-14 evidence crossed an epic acceptance threshold. Overall progress re
 No 2026-12-15 evidence crossed an epic acceptance threshold. ASAA remains **55.0%**: ASAA-EPIC-01 through ASAA-EPIC-04 PARTIALLY COMPLETE; ASAA-EPIC-05 IMPLEMENTED BUT NOT VERIFIED. PR #55's Organization gates run 49382072596 passed, but application-level tests, deployment and runtime health were not verified. The five commits on `new` changed only the four authoritative Markdown tracking files.
 
 
+## Code sync addendum — 2026-12-19
+
+Code merged into `new` since evidence head `eaae659` (all four PRs are now merged; PR #55 is no longer open):
+
+- PR #55 (merged 2026-12-17 01:50 IST, `ec2acdb`): Render Blueprint on the free plan in the Singapore region, next to the Neon database. Pull-request runs on `ec2acdb` (2026-12-18, 50360722018 and 50360722069) failed API quality and PostgreSQL integration; PR #58 then fixed a date-dependent retention test (the link between the two was not verified from the job logs).
+- PR #58 (2026-12-19 01:18 IST, `353828b`): retention CLI test creates its recent event relative to today.
+- PR #59 (2026-12-19 01:33 IST, `7955eba`): SSO accepts an issuer that ends with a slash.
+- PR #62 (2026-12-19 02:37 IST, `08781dc`): Render starts the API through `apps/ap-api/scripts/render-start.sh`.
+
+On code head `08781dc`, push runs ASAA Web CI 50388516545, API quality 50388516832 and PostgreSQL integration 50388516630 passed. Organization gates failed on the PRs for #55, #59 and #62 (change-control); deployment rehearsal did not run (no `deploy/` change). No deployment, release or live Render service is evidenced.
+
+No epic state changes. ASAA remains **55.0%**.
+
+
 ## Monitoring addendum — 2026-12-19 (reporting window 2026-12-18)
 
 No epic acceptance threshold crossed; overall remains **55.0%** (ASAA-EPIC-01 through -04 PARTIALLY COMPLETE at 0.50; ASAA-EPIC-05 IMPLEMENTED BUT NOT VERIFIED at 0.75). Current-main API/Web/PostgreSQL CI passes on SHA `7534969b`, but the previous-day promotion head had one retention assertion failure in API quality and PostgreSQL integration. Real identity/UAT, production operations, recovery, rollback and owner release approval remain NOT VERIFIED.
