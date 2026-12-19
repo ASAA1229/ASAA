@@ -28,3 +28,13 @@ Do not release or deploy. The current new-head automated workflows pass, but pro
 ## Monitoring addendum — 2026-12-16
 
 **Decision remains NO-GO.** During 2026-12-15, PR #55 added a Render region setting and passed only Organization gates run 49382072596 (01:43 IST). The PR remains open; ASAA application CI, actual provisioning, deployment, runtime health and owner approval are NOT VERIFIED. No GitHub release or deployment occurred. Production identity, business UAT, operations, recovery targets and owner approval remain release gates.
+
+
+## Code sync addendum — 2026-12-19
+
+**Decision remains NO-GO.** PRs #55, #58, #59 and #62 merged into `new`; push CI on code head `08781dc` passed (Web 50388516545, API 50388516832, PostgreSQL 50388516630). The Render blueprint has not been connected, so no hosted deployment, runtime health or rollback is evidenced. The post-deploy smoke workflow (`release-smoke.yml`) exists but has no recorded run against a deployed API. Owner approval remains NOT STARTED.
+
+
+## Monitoring addendum — 2026-12-19 (reporting window 2026-12-18)
+
+**Decision remains NO-GO for a full ASAA platform release.** The static Vercel portal is deployed and READY (`dpl_GuoGBvjaCvkq9QANPmWJkWBTrGnu`, main SHA `7534969b`), and current-main API/Web/PostgreSQL CI passed. The Render API host and Auth0 development tenant are NOT VERIFIED for production use; the promotion head's API/PostgreSQL retention assertion failed, and promotion gates failed despite merges. Real identity-provider acceptance, business UAT, production operations/RPO/RTO, rollback, exact-candidate owner approval and Jenkins execution remain NOT VERIFIED. Nexus remains paused paid integration, not a blocker.
