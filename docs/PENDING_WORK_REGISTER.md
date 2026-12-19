@@ -28,3 +28,11 @@ Promotion timing remains owner-controlled. Paid Nexus integration is intentional
 
 - **PR #55 review:** `fix-render-blueprint` → `new`, commit `6b02f794e8912822b817f8af585394694d6006f3`, created 2026-12-15 01:43 IST. Review the region/blueprint configuration and obtain application-level validation; Organization gates 49382072596 passed but no ASAA application CI or runtime evidence exists.
 - Identity/SSO, people and finance UAT, integration-consumer acceptance, production operations, exact-candidate owner approval and rollback remain open. No issue changes or merges occurred in the reporting window.
+
+
+## Code sync addendum — 2026-12-19
+
+- **PR #55 review:** closed. Merged into `new` on 2026-12-17 (`ec2acdb`); the follow-up start-script fix merged as PR #62 (`08781dc`).
+- **ASAA-PW-06 (Release):** a Render blueprint (`render.yaml`, free plan) now exists, but it creates nothing until the owner connects the repository and supplies the database URL and token-verification settings. No deployment is recorded. State unchanged.
+- **ASAA-PW-07 (Governance):** Organization gates still fail on PRs into `new` (#55, #59, #62). State unchanged.
+- **ASAA-PW-01 (Identity):** trailing-slash issuer fix merged (PR #59); real identity-provider acceptance still open.

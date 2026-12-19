@@ -76,3 +76,17 @@ Branch promotion remains owner-controlled and is not a project blocker. Paid Nex
 PR #55 was opened at 01:43 IST from `fix-render-blueprint`, head `6b02f794e8912822b817f8af585394694d6006f3`; it adds the Singapore region to the Render blueprint. Organization gates run 49382072596 passed at 01:43 IST. No ASAA application CI, deployment or runtime check ran on this PR or final documentation head. The 55.0% score and all five epic states remain unchanged.
 
 **Current-state snapshot (2026-12-16 08:50 IST):** PR #55 remains open; no issues are open. The standard branches remain present. No GitHub release or deployment is recorded; Jenkins and detailed branch-rule enforcement remain NOT VERIFIED.
+
+
+## Code sync addendum — 2026-12-19
+
+Code merged into `new` since evidence head `eaae659` (all four PRs are now merged; PR #55 is no longer open):
+
+- PR #55 (merged 2026-12-17 01:50 IST, `ec2acdb`): Render Blueprint on the free plan in the Singapore region, next to the Neon database. Pull-request runs on `ec2acdb` (2026-12-18, 50360722018 and 50360722069) failed API quality and PostgreSQL integration; PR #58 then fixed a date-dependent retention test (the link between the two was not verified from the job logs).
+- PR #58 (2026-12-19 01:18 IST, `353828b`): retention CLI test creates its recent event relative to today.
+- PR #59 (2026-12-19 01:33 IST, `7955eba`): SSO accepts an issuer that ends with a slash.
+- PR #62 (2026-12-19 02:37 IST, `08781dc`): Render starts the API through `apps/ap-api/scripts/render-start.sh`.
+
+On code head `08781dc`, push runs ASAA Web CI 50388516545, API quality 50388516832 and PostgreSQL integration 50388516630 passed. Organization gates failed on the PRs for #55, #59 and #62 (change-control); deployment rehearsal did not run (no `deploy/` change). No deployment, release or live Render service is evidenced.
+
+The 55.0% score and the five epic states are unchanged: none of these changes crosses an acceptance threshold. The repository now has seven GitHub workflows (Web CI, API quality, PostgreSQL integration, monitoring rules, deployment rehearsal, post-deploy smoke test, Organization gates); see `README.md`. A root `README.md` documents setup, commands and the API surface.

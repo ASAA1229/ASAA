@@ -3,7 +3,8 @@
 **Status:** Proposed target architecture; implementation must be verified module by module.  
 **Owner:** ASAA Project Owner  
 **Execution model:** Parallel foundation and domain-module development  
-**Working branch:** `new` (respect the existing `fix/test → new → dev → main` promotion sequence)
+**Working branch:** `new` (topic branches `fix-<topic>` → `new` → `dev` → `main`; promotion is owner-controlled)  
+**Current implementation:** see the repository `README.md` (layout, API route prefixes, commands) and section F of `ENTERPRISE_CAPABILITY_BACKLOG.md`. Sections 3–8 below describe the target, not what exists today.
 
 ## 1. Product vision
 
@@ -147,9 +148,10 @@ Parallel work must use agreed contracts and mock adapters until shared services 
 
 ## 9. Constraints and explicit non-goals
 
-- Preserve the existing branch flow: fix/test → new → dev → main. Do not bypass promotion stages.
+- Preserve the existing branch flow: `fix-<topic>` topic branches (and the `fix`/`test` branches) → new → dev → main. Do not bypass promotion stages.
 - Work on the authorized working branch; do not push unreviewed work directly to main.
 - Paid Nexus integration remains paused; use existing approved artifact paths until the owner changes that decision.
+- The only hosting definitions in the repository are free-tier ones (`render.yaml` for the API, `vercel.json`/`netlify.toml` for the static portal); they create nothing until the owner connects the repository.
 - Do not assume production credentials, identity-provider configuration, external APIs or infrastructure are available.
 - No production deployment, destructive migration, customer data import or external financial action without the required approvals.
 - Do not build a proprietary cloud infrastructure layer before the platform and operational economics justify it. Cloud-provider ambitions remain a separate future program.

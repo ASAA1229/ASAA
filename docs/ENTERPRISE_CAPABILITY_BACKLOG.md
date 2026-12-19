@@ -9,18 +9,21 @@
 
 | Area | Repository evidence | Initial assessment |
 |---|---|---|
-| Web portal | Vite + React app, administration and operations workspaces | Existing; full route/function audit required |
-| API | FastAPI, SQLAlchemy, Alembic, PostgreSQL driver, JWT dependency | Existing foundation; security/identity acceptance open |
-| People | PeopleWorkspace.jsx | Existing workspace; lifecycle and UAT gap assessment required |
-| Payroll | PayrollWorkspace.jsx | Existing workspace; statutory and payroll correctness verification required |
-| Procurement | ProcurementWorkspace.jsx | Existing workspace; sourcing and controls coverage to verify |
-| Supplier | SupplierWorkspace.jsx | Existing workspace; supplier lifecycle/risk coverage to verify |
-| Accounts receivable | ReceivablesWorkspace.jsx | Existing workspace; reconciliation/collections coverage to verify |
-| Projects | ProjectsWorkspace.jsx and ProjectDetail.jsx | Existing workspace; portfolio/resource/cost coverage to verify |
-| Workforce finance | WorkforceFinanceWorkspace.jsx | Existing workspace; domain overlap and canonical data ownership review |
+| Web portal | Vite + React app (`src/App.jsx`); `src/workspaces/inventory.json` lists 73 workspaces (39 `functional`: wired to the API with permission checks; 34 `partial`: backend exists, portal shows a generic preview or incomplete view) | Existing; UAT and full route/function audit open |
+| API | FastAPI, SQLAlchemy 2, Alembic (migrations 0001–0034), psycopg 3, PyJWT RS256 verification (JWKS or public key; the API never issues tokens) | Existing foundation; real identity-provider acceptance open |
+| Identity | Portal OIDC authorization code + PKCE (`src/identity/`); API token verification with optional ACR/AMR enforcement; Keycloak and SCIM identity-sync adapters (`asaa_identity`) | Implemented; verified only against a local Keycloak realm |
+| People | PeopleWorkspace.jsx; `asaa_people` (HR, lifecycle, onboarding, offboarding, leave policy) | Existing; lifecycle and UAT gap assessment required |
+| Payroll | PayrollWorkspace.jsx; `asaa_people` payroll and payroll rule sets | Existing; statutory and payroll correctness verification required |
+| Procurement | ProcurementWorkspace.jsx; purchase requests (`asaa_ap`) and purchase to pay (`asaa_payables`) | Existing; sourcing and controls coverage to verify |
+| Supplier | SupplierWorkspace.jsx; supplier register and status transitions (`asaa_ap`) | Existing; supplier lifecycle/risk coverage to verify |
+| Accounts receivable | ReceivablesWorkspace.jsx and receivables panels; `asaa_ap` AR, credit notes, debit/refund/dispute adjustments | Existing; reconciliation/collections coverage to verify |
+| Projects | ProjectsWorkspace.jsx and ProjectDetail.jsx; `asaa_delivery` projects, time billing, tasks, deadline reminders | Existing; portfolio/resource/cost coverage to verify |
+| Workforce finance | WorkforceFinanceWorkspace.jsx; `asaa_workforce_finance` timesheets and expenses with expense policy | Existing; domain overlap and canonical data ownership review |
+| Administration and governance | AdministrationWorkspace.jsx, PlatformWorkspaces.jsx (governance, audit trail, notifications, reports, backup/recovery, identity sync, integration events, ecosystem status) | Existing; authorization-negative and UAT evidence open |
+| Governed registers | RegisterWorkspace.jsx; `asaa_registers` catalog backing the `partial` workspaces | Existing generic register; dedicated domain modules not built |
 | Registry | src/workspaces/registry.js and inventory.json | Existing workspace registry; governance and runtime consumer acceptance open |
-| Tests | Vitest, Playwright, Node test, API test directories | Existing test foundation; coverage map required |
-| Delivery | Jenkinsfiles, GitHub workflows, Vercel/Render/Netlify configuration | Existing delivery assets; live runtime and Jenkins verification open |
+| Tests | Vitest, Playwright + axe, node --test, pytest (SQLite and PostgreSQL) | Existing test foundation; coverage map required |
+| Delivery | Jenkinsfiles, seven GitHub workflows, local-prod Docker stack, deployment rehearsal, Render/Vercel/Netlify configuration | Existing delivery assets; live hosting and Jenkins execution not verified |
 
 ## B. Capability epics and acceptance backlog
 
@@ -170,12 +173,12 @@
 - No domain team creates a competing canonical employee, supplier, customer, organization or approval entity.
 - Changes to shared contracts require versioning, compatibility tests and consumer migration notes.
 - Each workstream must maintain isolated tests and avoid concurrent edits to the same files.
-- Merge/promotion follows fix/test → new → dev → main. The Project Owner retains promotion authority.
+- Merge/promotion follows `fix-<topic>` → new → dev → main. The Project Owner retains promotion authority.
 - No production rollout until security, business UAT, operations, recovery and release approval gates pass.
 
 ## D. First implementation sprint
 
-1. Build an inventory of existing UI routes, components, API routers, models, migrations and tests.
+1. Build an inventory of existing UI routes, components, API routers, models, migrations and tests. (Portal workspaces are inventoried in `src/workspaces/inventory.json`; API routers are listed in section F and the repository README.)
 2. Map each existing capability to the epics above; distinguish existing, partial, absent and not verified.
 3. Identify canonical entities and data ownership; document duplication and migration risks.
 4. Define shared organization, identity, permission, audit and workflow contracts.
@@ -192,18 +195,19 @@ A backlog item is not complete until code exists, automated tests pass, existing
 
 The API source tree also contains these existing domain packages. Their presence is evidence of implementation structure, not proof of complete feature behavior or production readiness. Each requires route/model/test/authorization mapping:
 
-- `asaa_attendance` — attendance domain.
-- `asaa_banking` — banking domain.
-- `asaa_delivery` — delivery domain.
-- `asaa_governance` — governance domain.
-- `asaa_identity` — identity domain.
-- `asaa_integration` — integration domain.
-- `asaa_notifications` — notification domain.
-- `asaa_payables` — accounts payable domain.
-- `asaa_people` — people domain.
-- `asaa_registers` — register domain.
-- `asaa_reports` — reporting domain.
-- `asaa_workforce_finance` — workforce finance domain.
+- `asaa_ap` — core finance package: supplier register and AP invoices (`/api/v1/ap`), purchase requests (`/api/v1/ap/purchase-requests`), accounts receivable with credit notes and adjustments (`/api/v1/ar`), operations status (`/api/v1/operations`); also hosts settings, database, security, hardening and observability shared by all packages.
+- `asaa_attendance` — attendance and shifts (`/api/v1/attendance`).
+- `asaa_banking` — banking in dummy mode only (`/api/v1/banking`); no real bank provider is connected.
+- `asaa_delivery` — service delivery, projects and time billing, project management, tasks and deadline reminders (`/api/v1/delivery`).
+- `asaa_governance` — master data (`/api/v1/master-data`), authority register (`/api/v1/governance`), organization and access administration (`/api/v1/administration`), authorization roles and data scopes (`/api/v1/authorization`).
+- `asaa_identity` — identity lifecycle sync to Keycloak or SCIM (`/api/v1/identity-sync`, worker `python -m asaa_identity.worker`); an in-memory provider exists for dev/test only.
+- `asaa_integration` — ecosystem event ingestion, retry, alerts and ecosystem status (`/api/v1/integration`), service manifest (`/.well-known/asaa-service`).
+- `asaa_notifications` — notification outbox (`/api/v1/notifications`); only an in-memory delivery provider exists for dev/test.
+- `asaa_payables` — purchase to pay (`/api/v1/ap`).
+- `asaa_people` — HR, employee lifecycle, onboarding/offboarding, leave policy, payroll and payroll rule sets (`/api/v1/hr`, `/api/v1/onboarding`, `/api/v1/payroll`).
+- `asaa_registers` — governed registers (`/api/v1/registers`).
+- `asaa_reports` — operational reports, analytics and lineage (`/api/v1/reports`, `/api/v1/reports/analytics`).
+- `asaa_workforce_finance` — timesheets and expenses (`/api/v1/workforce-finance`).
 
 ### Required next inspection
 For each package, inventory routers, services, models, schemas, migrations, permissions, audit behavior, test coverage, API documentation and cross-domain dependencies. Classify actual operations as implemented, partial, missing or not verified. Reconcile these packages with the web workspaces so the enterprise backlog does not create duplicate modules or duplicate data models.
