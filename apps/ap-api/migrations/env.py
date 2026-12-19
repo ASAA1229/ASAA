@@ -19,6 +19,7 @@ from asaa_integration import models as integration_models  # noqa: F401
 from asaa_payables import models as payables_models  # noqa: F401
 from asaa_attendance import models as attendance_models  # noqa: F401
 from asaa_delivery import models as delivery_models  # noqa: F401
+from asaa_ledger import models as ledger_models  # noqa: F401
 
 config = context.config
 if config.config_file_name:

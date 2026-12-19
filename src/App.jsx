@@ -8,6 +8,7 @@ import PayrollWorkspace from "./PayrollWorkspace.jsx";
 import { MODULE_GROUPS, REGISTER_WORKSPACES, ROUTED_WORKSPACES } from "./workspaces/registry.js";
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
 import ProjectsPanel from "./ProjectsWorkspace.jsx";
+import LedgerPanel from "./LedgerWorkspace.jsx";
 import { AnalyticsPanel, AttendancePanel, DeliveryPanel, ExpensePolicyPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
 import { AuditTrailWorkspace, BackupRecoveryWorkspace, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel, IntegrationEventsPanel, LeavePolicyPanel, NotificationsWorkspace, OperationalReportsPanel, ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { clearSsoSession, completeSsoSignIn, getSsoProfile, isSsoConfigured, shouldResumeSso, startSsoSignIn } from "./identity/oidc.js";
@@ -260,6 +261,7 @@ function App() {
           {section === "Reports & dashboards" && <><ReportsWorkspace api={api} connected={!!token}/><OperationalReportsPanel api={api} claims={claims} connected={!!token}/><AnalyticsPanel api={api} claims={claims} connected={!!token}/></>}
           {section === "Financial reporting" && <ReportsWorkspace name="Financial reporting" only={["receivables", "customers", "receipts", "suppliers", "procurement", "expenses"]} api={api} connected={!!token}/>}
           {section === "Accounting & reconciliation" && <ReportsWorkspace name="Accounting & reconciliation" only={["reconciliation"]} api={api} connected={!!token}/>}
+          {section === "Accounting & reconciliation" && <LedgerPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Cash flow & treasury" && <ReportsWorkspace name="Cash flow & treasury" only={["cash_outlook"]} api={api} connected={!!token}/>}
           {section === "Payroll accounting" && <ReportsWorkspace name="Payroll accounting" only={["payroll_accounting"]} api={api} connected={!!token}/>}
           {section === "Backup & recovery" && <BackupRecoveryWorkspace api={api} claims={claims} connected={!!token}/>}

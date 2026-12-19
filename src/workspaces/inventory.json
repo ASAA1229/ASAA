@@ -741,7 +741,7 @@
       "story_refs": [],
       "state": "functional",
       "release_scope": "p1_pending_scope_decision",
-      "notes": "Internal receivables reconciliation (receipts vs allocations vs invoice status) with an exceptions list from GET /api/v1/reports/summary. NOT a bank reconciliation, ledger or journal."
+      "notes": "General ledger over /api/v1/gl: organization-entered chart of accounts, accounting periods with close/reopen, balanced double-entry journals with maker-checker posting and reversal, trial balance (account ledger and financial statements are API-only). Plus internal receivables reconciliation (receipts vs allocations vs invoice status) from GET /api/v1/reports/summary. No bank reconciliation; AP/AR/payroll do not post to the ledger automatically."
     },
     {
       "name": "Financial reporting",

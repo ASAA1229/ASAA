@@ -9,7 +9,7 @@ Status and release evidence live in [`docs/`](docs/). The architecture and capab
 | Path | Contents |
 |---|---|
 | `src/` | Portal: `App.jsx`, the workspace components (`*Workspace.jsx`, `OperationsPanels.jsx`, `PlatformWorkspaces.jsx`), OIDC sign-in (`src/identity/`), workspace registry and `src/workspaces/inventory.json` (73 workspaces: 39 `functional`, 34 `partial`) |
-| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0034`), pytest suite (`tests/`), operational scripts (`scripts/`) |
+| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0035`), pytest suite (`tests/`), operational scripts (`scripts/`) |
 | `tests/` | Portal tests: `web/` (node --test), `ui/` (Vitest + Testing Library), `e2e/` (Playwright + axe) |
 | `contracts/ecosystem/v1/` | Ecosystem registry and JSON schemas (service manifest, event envelope) shared with sibling repositories |
 | `deploy/` | Deployment rehearsal (`docker-compose.yml`, `rehearsal.sh`) and the Windows local-production stack (`local-prod/`) |
@@ -61,6 +61,7 @@ Operational endpoints: `GET /health`, `GET /ready`, `GET /metrics`, `GET /.well-
 | `asaa_workforce_finance` | `/workforce-finance` (timesheets, expenses) |
 | `asaa_delivery` | `/delivery` (service delivery, projects, project management, tasks) |
 | `asaa_banking` | `/banking` (dummy mode only; no real bank connection) |
+| `asaa_ledger` | `/gl` (general ledger: chart of accounts, periods, journals with maker-checker posting and reversal, trial balance, account ledger, financial statements; no automatic subledger posting yet) |
 | `asaa_governance` | `/master-data`, `/governance`, `/administration`, `/authorization` |
 | `asaa_identity` | `/identity-sync` (worker: `python -m asaa_identity.worker`) |
 | `asaa_notifications` | `/notifications` |
