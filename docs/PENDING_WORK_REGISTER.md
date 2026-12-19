@@ -13,6 +13,8 @@
 | ASAA-PW-05 | High | Operations | Define production monitoring, secrets, incident response, RPO/RTO and restore ownership. | PARTIALLY COMPLETE | CI backup/restore passes; production operating evidence absent. |
 | ASAA-PW-06 | High | Release | Prepare exact-candidate approval, rollback and deployment evidence. | NOT STARTED | Run 49092116725 is a rehearsal only; no deployment or release recorded. |
 | ASAA-PW-07 | Medium | Governance | Ensure promotion PRs carry owner authorization and required change-control sections; verify branch rules enforce the gate. | BLOCKED | PRs #56/#57 and #63/#64 had no owner-authorized-promotion label; Organization gates #49/#50/#57/#58 failed for label/body omissions but the PRs merged. Exact classic branch-protection details are NOT VERIFIED. |
+| ASAA-PW-08 | High | CI / retention | Resolve the retention CLI test assertion mismatch and rerun API quality/PostgreSQL integration on `new`. | BLOCKED | Runs 50360722018/50360722069 fail one assertion: CLI reports 2 events from 1 organization while the test expects 1; inspect fixture/scope before changing implementation. |
+| ASAA-PW-09 | High | Vercel/API integration | Verify the deployed ASAA portal's Render API endpoint and production OIDC tenant. | NOT VERIFIED | Vercel production `dpl_GuoGBvjaCvkq9QANPmWJkWBTrGnu` READY; API host `asaa-api.onrender.com`, Auth0 development tenant; Render blueprint says service is not created until owner connects; runtime/health not verified. |
 
 ## Operating constraints
 
