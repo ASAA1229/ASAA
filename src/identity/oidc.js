@@ -20,7 +20,11 @@ export function shouldResumeSso() {
   return !params.has("code") && !params.has("error");
 }
 
-export function clearSsoSession() { writeHint(false); }
+// Display profile from the last verified ID token. Held in memory only, like the access token.
+let ssoProfile = null;
+export function getSsoProfile() { return ssoProfile; }
+
+export function clearSsoSession() { writeHint(false); ssoProfile = null; }
 
 function decodeBase64Url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -46,6 +50,7 @@ async function verifyIdToken(idToken, transaction) {
       (Number.isFinite(claims.nbf) && claims.nbf > now + 60) || claims.nonce !== transaction.nonce || !claims.sub) {
     throw new Error("The identity provider ID token failed signature, issuer, audience, time or nonce validation.");
   }
+  return claims;
 }
 
 
@@ -127,7 +132,8 @@ export async function completeSsoSignIn() {
   if (!response.ok) throw new Error("The identity provider rejected the authorization-code exchange.");
   const result = await response.json();
   if (!result.access_token || result.token_type?.toLowerCase() !== "bearer") throw new Error("The identity provider did not return a bearer access token.");
-  await verifyIdToken(result.id_token, transaction);
+  const idClaims = await verifyIdToken(result.id_token, transaction);
+  ssoProfile = { sub: idClaims.sub, name: idClaims.name || "", email: idClaims.email || "" };
   writeHint(true);
   return result.access_token;
 }

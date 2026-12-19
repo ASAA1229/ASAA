@@ -10,7 +10,8 @@ import RegisterWorkspace from "./RegisterWorkspace.jsx";
 import ProjectsPanel from "./ProjectsWorkspace.jsx";
 import { AnalyticsPanel, AttendancePanel, DeliveryPanel, ExpensePolicyPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
 import { AuditTrailWorkspace, BackupRecoveryWorkspace, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel, IntegrationEventsPanel, LeavePolicyPanel, NotificationsWorkspace, OperationalReportsPanel, ReportsWorkspace } from "./PlatformWorkspaces.jsx";
-import { clearSsoSession, completeSsoSignIn, isSsoConfigured, shouldResumeSso, startSsoSignIn } from "./identity/oidc.js";
+import { clearSsoSession, completeSsoSignIn, getSsoProfile, isSsoConfigured, shouldResumeSso, startSsoSignIn } from "./identity/oidc.js";
+import { isWakeFailure, prewarmApi, waitForApi } from "./apiWake.js";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -56,6 +57,11 @@ const MODULE_INFO = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.item
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const dateLabel = value => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+const greeting = (hour = new Date().getHours()) => hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+const initialsOf = text => {
+  const parts = String(text || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase() || "?";
+};
 const decodeClaims = token => {
   try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
 };
@@ -75,13 +81,47 @@ function App() {
   const [modal, setModal] = useState("");
   const [toast, setToast] = useState("");
   const [ssoError, setSsoError] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [me, setMe] = useState(null);
+  const [waking, setWaking] = useState(0);
+  const [unreachable, setUnreachable] = useState(false);
   const claims = useMemo(() => decodeClaims(token), [token]);
+  // Identity shown in the shell comes from the verified ID token / access token / API, never from browser storage,
+  // so the same account looks the same on every device.
+  const displayName = profile?.name || claims.name || profile?.email || claims.email || me?.subject || claims.sub || "";
+  const displayEmail = profile?.email || claims.email || "";
+  const organizationId = me?.organization_id || claims.org_id || "";
 
   const api = async (path, options = {}) => {
-    const response = await fetch(`${apiBase.replace(/\/$/, "")}${path}`, {
-      ...options,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(options.headers || {}) }
-    });
+    const { retryOnWake = true, ...init } = options;
+    const base = apiBase.replace(/\/$/, "");
+    const isRead = !init.method || init.method.toUpperCase() === "GET";
+    let response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        ...init,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init.headers || {}) }
+      });
+    } catch {
+      response = null;
+    }
+    // A sleeping host answers from its proxy (no response for CORS, or a 502/504, or a non-JSON 503), not from the API itself.
+    const wakeLike = !response || response.status === 502 || response.status === 504 ||
+      (response.status === 503 && !(response.headers.get("content-type") || "").includes("json"));
+    if (wakeLike && (retryOnWake || !response)) {
+      const failure = new Error(response ? `The ASAA server is starting (${response.status}).` : "The ASAA server could not be reached.");
+      failure.status = response ? response.status : 0;
+      // Reads are retried once the server answers /health; writes are never replayed automatically.
+      if (retryOnWake && isRead) {
+        const up = await waitForApi(base, { onAttempt: setWaking }).finally(() => setWaking(0));
+        if (up) return api(path, { ...options, retryOnWake: false });
+        failure.message = "The ASAA server did not start in time. Free hosting can take up to a minute to wake; press Retry.";
+      } else if (!isRead) {
+        waitForApi(base, { onAttempt: setWaking }).finally(() => setWaking(0));
+        failure.message = "The ASAA server is waking up or unreachable, so this change was not saved. Try again in a moment.";
+      }
+      throw failure;
+    }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       if (response.status === 401) {
@@ -110,9 +150,13 @@ function App() {
     const granted = new Set(Array.isArray(claims.permissions) ? claims.permissions : []);
     const jobs = permittedJobs.filter(([, , permission]) => granted.has(permission)).map(([key, path]) => [key, path]);
     let unauthorized = false;
+    setUnreachable(false);
     // Confirm the token is actually accepted by the API before reporting a connected session.
-    try { await api("/api/v1/me"); }
-    catch (e) { if (e.status === 401) unauthorized = true; }
+    try { setMe(await api("/api/v1/me")); }
+    catch (e) {
+      if (e.status === 401) unauthorized = true;
+      else if (isWakeFailure(e)) { setConnected(false); setUnreachable(true); setLoading(false); setError(e.message); return; }
+    }
     if (unauthorized) { setLoading(false); setError("The access token was not accepted by the API."); return; }
     const results = await Promise.all(jobs.map(async ([key, path]) => {
       try { return [key, await api(path)]; }
@@ -136,10 +180,13 @@ function App() {
   // refresh closes over the current token/claims; it must only re-run when the token changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (token) refresh(); }, [token]);
+  // Start waking a sleeping hosted API while the user is still signing in (production builds only).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (import.meta.env.PROD) prewarmApi(apiBase); }, []);
   useEffect(() => {
     completeSsoSignIn()
       .then(accessToken => {
-        if (accessToken) { setToken(accessToken); setTokenInput(""); setSsoError(""); }
+        if (accessToken) { setProfile(getSsoProfile()); setToken(accessToken); setTokenInput(""); setSsoError(""); }
         else if (shouldResumeSso()) startSsoSignIn({ silent: true }).catch(() => clearSsoSession());
       })
       .catch(err => setSsoError(err.message || "SSO sign-in failed."));
@@ -172,22 +219,23 @@ function App() {
         {NAV.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.filter(([name])=>name.toLowerCase().includes(navSearch.toLowerCase())).map(([name, Icon]) => <button key={name} className={`nav-item ${section === name ? "active" : ""}`} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i>{stats.pendingExpenses}</i>}</button>)}</div>)}
       </nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Secure workspace<br/><small>Access controlled by permissions</small></span></div><button className="nav-item" onClick={() => setModal("connection")}><Settings2 size={17}/>Connection settings</button></div>
-      <div className="sidebar-user"><div className="user-avatar">AD</div><div><b>{claims.name || (token ? "ASAA Administrator" : "Preview visitor")}</b><small>{token ? "Founder · CEO · Director · Current responsibilities" : "Unauthenticated UI preview"}</small></div><button className="icon-btn" title="Sign out" onClick={() => { clearSsoSession(); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); }}><LogOut size={16}/></button></div>
+      <div className="sidebar-user"><div className="user-avatar">{token ? initialsOf(displayName) : "PV"}</div><div><b>{token ? (displayName || "Signed in") : "Preview visitor"}</b><small>{token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "Signed-in account") : "Unauthenticated UI preview"}</small></div><button className="icon-btn" title="Sign out" onClick={() => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); }}><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
       <header className="topbar">
         <button className="icon-btn mobile-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20}/></button>
         <div className="crumb"><span>ASAA</span><b>/</b><strong>{section}</strong></div>
-        <div className="top-actions"><div className="system-status"><span className={connected ? "status-dot online" : "status-dot"}/>{connected ? "API connected" : "Not connected"}</div><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="icon-btn notification-btn" title="Notifications"><Bell size={18}/><i/></button><div className="top-avatar">{token ? "AD" : "PV"}</div></div>
+        <div className="top-actions"><div className="system-status"><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</div><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="icon-btn notification-btn" title="Notifications"><Bell size={18}/><i/></button><div className="top-avatar" title={token ? displayName : "Preview visitor"}>{token ? initialsOf(displayName) : "PV"}</div></div>
       </header>
 
       <div className="content" id="main-content" tabIndex={-1}>
         {!token && !previewMode ? <ConnectScreen apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} error={error} ssoError={ssoError} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} onExplore={() => setPreviewMode(true)}/> :
         <>
           {!token && <div className="preview-banner"><ShieldCheck size={16}/><span><b>UI preview mode</b> — live company records are hidden until you connect an authorized API session.</span><button className="btn btn-quiet" onClick={() => setModal("connection")}>Connect live data</button></div>}
-          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()} · EXECUTIVE OVERVIEW</div><h1>{section === "Overview" ? "Good afternoon." : section}</h1><p>{section === "Overview" ? "Your company, operations and financial position at a glance." : sectionDescription(section)}</p></div><div className="welcome-actions">{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button><button className="btn btn-primary" onClick={() => setModal("quick")}><Plus size={16}/> Create new</button></>}</div></div>
-          {error && <div className="notice"><Activity size={16}/><span>{error}</span></div>}
+          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()} · EXECUTIVE OVERVIEW</div><h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1><p>{section === "Overview" ? "Your company, operations and financial position at a glance." : sectionDescription(section)}</p></div><div className="welcome-actions">{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button><button className="btn btn-primary" onClick={() => setModal("quick")}><Plus size={16}/> Create new</button></>}</div></div>
+          {waking > 0 && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> Free hosting pauses when idle, so the first load can take up to a minute. Check {waking}.</span></div>}
+          {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={refresh} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
           {section === "Overview" && (token ? <Overview data={data} stats={stats} loading={loading} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
           {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
@@ -220,7 +268,7 @@ function App() {
           {section === "Governance" && <GovernanceWorkspace api={api} claims={claims} connected={!!token}/>}
           {REGISTER_WORKSPACES[section] && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Integrations & connectors" && <><EcosystemStatusPanel api={api} claims={claims} connected={!!token}/><IntegrationEventsPanel api={api} claims={claims} connected={!!token}/></>}
-          {section === "Settings" && <SettingsPanel apiBase={apiBase} claims={claims} openConnection={() => setModal("connection")}/>}
+          {section === "Settings" && <SettingsPanel apiBase={apiBase} organizationId={organizationId} account={token ? (displayEmail || displayName) : ""} openConnection={() => setModal("connection")}/>}
           {!ROUTED_WORKSPACES.includes(section) && <ModuleWorkspace name={section} connected={!!token} setSection={setSection} claims={claims}/>}
           <footer className="page-footer"><span>ASAA · Enterprise Operating Platform</span><span>Secure by design <ShieldCheck size={13}/></span></footer>
         </>}
@@ -291,7 +339,7 @@ function Metric({label,value,note,icon:Icon,tone=""}) { return <div className="m
 function Empty({text}) { return <div className="empty-state"><div><FileText size={20}/></div>{text}</div>; }
 
 
-function SettingsPanel({apiBase,claims,openConnection}) { return <div className="settings-grid"><section className="panel info-panel"><div className="panel-heading"><div><h2>Workspace connection</h2><p>API endpoint and session controls</p></div><Settings2 size={18}/></div><div className="data-line"><span>API endpoint</span><b>{apiBase}</b></div><div className="data-line"><span>Organization</span><b>{claims.org_id||"—"}</b></div><button className="btn btn-quiet" onClick={openConnection}>Manage connection</button></section><section className="panel info-panel"><div className="panel-heading"><div><h2>Install on your devices</h2><p>One responsive app across your screens</p></div><Smartphone size={18}/></div><div className="device-row"><Monitor/> Desktop / laptop <span>Browser or installable PWA</span></div><div className="device-row"><Smartphone/> Mobile <span>Add to Home Screen</span></div><div className="device-row"><Laptop/> Tablet <span>Responsive layout</span></div><small className="field-help">The app shell can be cached for offline launch. Financial records and API data are never cached by the service worker.</small></section></div>; }
+function SettingsPanel({apiBase,organizationId,account,openConnection}) { return <div className="settings-grid"><section className="panel info-panel"><div className="panel-heading"><div><h2>Workspace connection</h2><p>API endpoint and session controls</p></div><Settings2 size={18}/></div><div className="data-line"><span>API endpoint</span><b>{apiBase}</b></div><div className="data-line"><span>Signed-in account</span><b>{account||"—"}</b></div><div className="data-line"><span>Organization</span><b>{organizationId||"—"}</b></div><button className="btn btn-quiet" onClick={openConnection}>Manage connection</button></section><section className="panel info-panel"><div className="panel-heading"><div><h2>Install on your devices</h2><p>One responsive app across your screens</p></div><Smartphone size={18}/></div><div className="device-row"><Monitor/> Desktop / laptop <span>Browser or installable PWA</span></div><div className="device-row"><Smartphone/> Mobile <span>Add to Home Screen</span></div><div className="device-row"><Laptop/> Tablet <span>Responsive layout</span></div><small className="field-help">The app shell can be cached for offline launch. Financial records and API data are never cached by the service worker.</small></section></div>; }
 
 function RecordForm({kind,onCancel,onSave}) {
   const [form,setForm]=useState({}); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
