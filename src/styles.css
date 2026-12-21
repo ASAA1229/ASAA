@@ -122,3 +122,4 @@
 .table-wrap:focus-visible,.people-table-wrap:focus-visible,.payroll-table-wrap:focus-visible{outline:2px solid #f2ce92;outline-offset:-2px}
 .text-link{min-height:24px;padding:4px 0}
 .people-assign{display:inline-flex;gap:6px;align-items:center}.people-assign input{min-width:140px}
+.status-dot.waking{background:var(--gold);box-shadow:0 0 9px #d9ae6b88;animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.35}}.notice-waking{border-color:#3d4f6b;background:#1c2433;color:#b9cdf0}.notice-waking b{color:#dbe6fa}.notice .btn{margin-left:auto;padding:5px 10px}@media(prefers-reduced-motion:reduce){.status-dot.waking,.notice-waking .spin{animation:none}}
