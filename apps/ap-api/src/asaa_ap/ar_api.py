@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from asaa_ap.database import get_db
 from asaa_ap.models import ARCustomer, ARReceipt, ARReceiptAllocation
 from asaa_ap.schemas_ar import (
-    ARCustomerCreate, ARCustomerRead, ARInvoiceCreate, ARInvoiceRead,
+    ARCustomerCreate, ARCustomerRead, ARCustomerStatusChange, ARCustomerUpdate, ARInvoiceCreate, ARInvoiceRead,
     ARInvoiceIssue, ARInvoiceUpdate, ARReceiptCreate, ARReceiptRead, ARReceiptReallocation,
 )
 from asaa_ap.security import Principal, require_permission
@@ -14,7 +14,7 @@ from asaa_governance.scope import AccessScope, require_scoped_permission
 from asaa_ap.ar_service import (
     create_customer, create_invoice, create_receipt, get_customer,
     get_invoice, issue_invoice, list_invoices, money, update_draft_invoice, allocate_unapplied_receipt,
-    customer_clause, receipt_clause,
+    customer_clause, receipt_clause, update_customer, change_customer_status,
 )
 
 router = APIRouter(prefix="/api/v1/ar", tags=["Accounts Receivable"])
@@ -43,6 +43,22 @@ def customer_detail(customer_id: str, db: Db,
     principal: Annotated[Principal, Depends(require_permission("ar:customer:read"))],
     scope: Annotated[AccessScope, Depends(require_scoped_permission("ar:customer:read"))]):
     return get_customer(db, customer_id, principal.organization_id, scope)
+
+
+@router.patch("/customers/{customer_id}", response_model=ARCustomerRead)
+def edit_customer(customer_id: str, payload: ARCustomerUpdate, db: Db,
+    principal: Annotated[Principal, Depends(require_permission("ar:customer:write"))],
+    scope: Annotated[AccessScope, Depends(require_scoped_permission("ar:customer:write"))],
+    x_correlation_id: Annotated[str | None, Header()] = None):
+    return update_customer(db, customer_id, payload, principal, x_correlation_id, scope)
+
+
+@router.post("/customers/{customer_id}/status", response_model=ARCustomerRead)
+def set_customer_status(customer_id: str, payload: ARCustomerStatusChange, db: Db,
+    principal: Annotated[Principal, Depends(require_permission("ar:customer:status"))],
+    scope: Annotated[AccessScope, Depends(require_scoped_permission("ar:customer:status"))],
+    x_correlation_id: Annotated[str | None, Header()] = None):
+    return change_customer_status(db, customer_id, payload, principal, x_correlation_id, scope)
 
 
 @router.post("/invoices", response_model=ARInvoiceRead, status_code=201)

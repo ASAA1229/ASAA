@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from asaa_ap.models import AuditEvent, ARCreditNote, ARCustomer, ARDebitNote, ARRefund, ARInvoice, ARInvoiceLine, ARReceipt, ARReceiptAllocation
-from asaa_ap.schemas_ar import ARCustomerCreate, ARInvoiceCreate, ARReceiptCreate
+from asaa_ap.schemas_ar import ARCustomerCreate, ARCustomerStatusChange, ARCustomerUpdate, ARInvoiceCreate, ARReceiptCreate
 from asaa_ap.security import Principal
 from asaa_governance.scope import AccessScope
 from asaa_integration.emitter import emit_for_audit
@@ -57,6 +57,47 @@ def create_customer(db: Session, payload: ARCustomerCreate, principal: Principal
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail={"code": "customer_code_conflict"}) from None
+
+
+def update_customer(db: Session, customer_id: str, payload: ARCustomerUpdate, principal: Principal, correlation_id: str | None, scope: AccessScope | None = None):
+    row = get_customer(db, customer_id, principal.organization_id, scope)
+    changes = payload.model_dump(exclude_unset=True)
+    if "legal_name" in changes and not changes["legal_name"]:
+        raise HTTPException(status_code=422, detail="legal_name cannot be cleared")
+    if not changes:
+        return row
+    legal = changes.get("legal_name", row.legal_name)
+    email = changes.get("email", row.email)
+    normalized = " ".join(legal.casefold().split())
+    others = db.scalars(select(ARCustomer).where(ARCustomer.organization_id == principal.organization_id, ARCustomer.id != row.id)).all()
+    for other in others:
+        if " ".join(other.legal_name.casefold().split()) == normalized or (email and other.email and email.casefold() == other.email.casefold()):
+            raise HTTPException(status_code=409, detail={"code": "possible_duplicate_customer", "customer_id": other.id})
+    for key, value in changes.items():
+        setattr(row, key, value)
+    try:
+        db.flush()
+        audit(db, principal, "customer.updated", "customer", row.id, {"fields": sorted(changes)}, correlation_id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"code": "customer_code_conflict"}) from None
+    db.refresh(row)
+    return row
+
+
+def change_customer_status(db: Session, customer_id: str, payload: ARCustomerStatusChange, principal: Principal, correlation_id: str | None,
+                           scope: AccessScope | None = None):
+    """Active customers can be invoiced; On Hold and Inactive customers cannot receive new invoices (see create_invoice)."""
+    row = get_customer(db, customer_id, principal.organization_id, scope)
+    if row.status == payload.status:
+        raise HTTPException(status_code=409, detail={"code": "status_unchanged", "status": row.status})
+    previous = row.status
+    row.status = payload.status
+    audit(db, principal, "customer.status_changed", "customer", row.id, {"from": previous, "to": payload.status, "reason": payload.reason}, correlation_id)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 def customer_clause(scope: AccessScope):
