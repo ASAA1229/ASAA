@@ -9,12 +9,14 @@ import { MODULE_GROUPS, REGISTER_WORKSPACES, ROUTED_WORKSPACES } from "./workspa
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
 import ProjectsPanel from "./ProjectsWorkspace.jsx";
 import LedgerPanel from "./LedgerWorkspace.jsx";
-import { AnalyticsPanel, AttendancePanel, DeliveryPanel, ExpensePolicyPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
+import { AnalyticsPanel, AttendancePanel, DeliveryPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
 import { AuditTrailWorkspace, BackupRecoveryWorkspace, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel, IntegrationEventsPanel, LeavePolicyPanel, NotificationsWorkspace, OperationalReportsPanel, ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { clearSsoSession, completeSsoSignIn, getSsoProfile, isSsoConfigured, shouldResumeSso, startSsoSignIn } from "./identity/oidc.js";
-import { isWakeFailure, prewarmApi, waitForApi } from "./apiWake.js";
+import { isWakeFailure, prewarmApi, resetApiWake, waitForApi } from "./apiWake.js";
+import WorkforceFinanceModule, { WF_BASE } from "./WorkforceFinanceModule.jsx";
+import { navigate, useLocation } from "./router.js";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bell, BriefcaseBusiness, Building2, CalendarDays,
   Check, ChevronDown, CircleHelp, Clock3, Command, CreditCard, FileCheck2, FileText,
@@ -67,8 +69,18 @@ const decodeClaims = token => {
   try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
 };
 
+const sectionForPath = path => (path === WF_BASE || path.startsWith(`${WF_BASE}/`) ? "Expenses" : null);
+
 function App() {
-  const [section, setSection] = useState("Overview");
+  const location = useLocation();
+  const [section, setSectionState] = useState(() => sectionForPath(location.path) || "Overview");
+  // Expenses lives at /workforce-finance/* so its pages survive a refresh; other sections are in-memory and use "/".
+  const setSection = useCallback(name => {
+    setSectionState(name);
+    if (name === "Expenses") { if (!sectionForPath(window.location.pathname)) navigate(WF_BASE); }
+    else if (window.location.pathname !== "/") navigate("/");
+  }, []);
+  useEffect(() => { const routed = sectionForPath(location.path); if (routed) setSectionState(routed); }, [location.path]);
   const [mobileNav, setMobileNav] = useState(false);
   const [navSearch, setNavSearch] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
@@ -93,9 +105,15 @@ function App() {
   const displayEmail = profile?.email || claims.email || "";
   const organizationId = me?.organization_id || claims.org_id || "";
 
-  const api = async (path, options = {}) => {
+  // `api` keeps one identity per token: panels list it as an effect dependency, so a new function on every App render
+  // (for example each "waking" tick) used to re-fire every mounted panel's request and restart the /health poll in a loop.
+  const apiBaseRef = useRef(apiBase);
+  apiBaseRef.current = apiBase;
+  const lifetime = useRef(null);
+  useEffect(() => { const controller = new AbortController(); lifetime.current = controller; return () => controller.abort(); }, []);
+  const api = useCallback(async (path, options = {}) => {
     const { retryOnWake = true, ...init } = options;
-    const base = apiBase.replace(/\/$/, "");
+    const base = apiBaseRef.current.replace(/\/$/, "");
     const isRead = !init.method || init.method.toUpperCase() === "GET";
     let response;
     try {
@@ -114,11 +132,11 @@ function App() {
       failure.status = response ? response.status : 0;
       // Reads are retried once the server answers /health; writes are never replayed automatically.
       if (retryOnWake && isRead) {
-        const up = await waitForApi(base, { onAttempt: setWaking }).finally(() => setWaking(0));
+        const up = await waitForApi(base, { onAttempt: setWaking, signal: lifetime.current?.signal }).finally(() => setWaking(0));
         if (up) return api(path, { ...options, retryOnWake: false });
         failure.message = "The ASAA server did not start in time. Free hosting can take up to a minute to wake; press Retry.";
       } else if (!isRead) {
-        waitForApi(base, { onAttempt: setWaking }).finally(() => setWaking(0));
+        waitForApi(base, { onAttempt: setWaking, signal: lifetime.current?.signal }).finally(() => setWaking(0));
         failure.message = "The ASAA server is waking up or unreachable, so this change was not saved. Try again in a moment.";
       }
       throw failure;
@@ -134,7 +152,7 @@ function App() {
       throw failure;
     }
     return response.status === 204 ? null : response.json();
-  };
+  }, [token]);
 
   const refresh = async () => {
     if (!token) return;
@@ -236,7 +254,7 @@ function App() {
           {!token && <div className="preview-banner"><ShieldCheck size={16}/><span><b>UI preview mode</b> — live company records are hidden until you connect an authorized API session.</span><button className="btn btn-quiet" onClick={() => setModal("connection")}>Connect live data</button></div>}
           <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()} · EXECUTIVE OVERVIEW</div><h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1><p>{section === "Overview" ? "Your company, operations and financial position at a glance." : sectionDescription(section)}</p></div><div className="welcome-actions">{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button><button className="btn btn-primary" onClick={() => setModal("quick")}><Plus size={16}/> Create new</button></>}</div></div>
           {waking > 0 && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> Free hosting pauses when idle, so the first load can take up to a minute. Check {waking}.</span></div>}
-          {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={refresh} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
+          {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={() => { resetApiWake(apiBase); refresh(); }} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
           {section === "Overview" && (token ? <Overview data={data} stats={stats} loading={loading} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
           {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
@@ -248,10 +266,9 @@ function App() {
           {section === "Client delivery" && token && <DeliveryPanel view="engagements" api={api} claims={claims} connected={!!token}/>}
           {section === "Service catalogue" && token && <DeliveryPanel view="services" api={api} claims={claims} connected={!!token}/>}
           {section === "Work orders & scheduling" && token && <DeliveryPanel view="workorders" api={api} claims={claims} connected={!!token}/>}
-          {section === "Expenses" && token && <ExpensePolicyPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Procurement" && (token ? <ProcurementWorkspace requests={data.purchaseRequests} api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "Timesheets" && (token ? <WorkforceFinanceWorkspace kind="timesheet" records={data.timesheets} api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
-          {section === "Expenses" && (token ? <WorkforceFinanceWorkspace kind="expense" records={data.expenses} api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name="Expenses" connected={false} setSection={setSection}/>)}
+          {section === "Expenses" && (token ? <WorkforceFinanceModule api={api} claims={claims} location={location}/> : <ModuleWorkspace name="Expenses" connected={false} setSection={setSection}/>)}
           {["People directory","Employment lifecycle","Onboarding","Offboarding","Leave management","Employee assets"].includes(section) && <PeopleWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Budgets & forecasting" && <ReportsWorkspace name="Budget versus actuals" only={["budget_variance"]} api={api} connected={!!token}/>}
           {section === "Leave management" && <LeavePolicyPanel api={api} claims={claims} connected={!!token}/>}
