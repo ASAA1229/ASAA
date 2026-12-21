@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from urllib.parse import urlparse
@@ -8,6 +9,8 @@ from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPBearer, OAuth2AuthorizationCodeBearer
 
 from asaa_ap.config import get_settings
+
+_auth_log = logging.getLogger("asaa.auth")
 
 
 @lru_cache(maxsize=4)
@@ -78,7 +81,10 @@ def get_principal(authorization: Annotated[str | None, Depends(authorization_hea
                 raise HTTPException(status_code=403, detail="Required multi-factor authentication method not present")
     except HTTPException:
         raise
-    except (jwt.PyJWTError, ValueError):
+    except (jwt.PyJWTError, ValueError) as exc:
+        # Only the failure class is logged (e.g. ExpiredSignatureError, InvalidIssuerError, InvalidAudienceError), never the token or
+        # its claims, so an operator can tell an issuer/audience misconfiguration from expired sessions.
+        _auth_log.warning("token_rejected", extra={"reason": type(exc).__name__})
         raise HTTPException(status_code=401, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"}) from None
     if not all(isinstance(claims.get(key), str) and claims[key].strip() for key in ("sub", "org_id")):
         raise HTTPException(status_code=401, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"})

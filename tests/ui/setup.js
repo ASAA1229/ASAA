@@ -2,7 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
 
-afterEach(() => cleanup());
+// Workforce finance pages live in the URL; start every test at "/" like a fresh page load.
+afterEach(() => { cleanup(); window.history.replaceState({}, "", "/"); });
 
 HTMLCanvasElement.prototype.getContext = () => null;
 

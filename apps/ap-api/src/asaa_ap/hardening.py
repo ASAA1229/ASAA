@@ -107,3 +107,42 @@ class HardeningMiddleware:
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), *SECURITY_HEADERS]})
         await send({"type": "http.response.body", "body": body})
+
+
+class UnhandledErrorMiddleware:
+    """Turns an unhandled exception into a JSON 500 *inside* the CORS middleware.
+
+    Starlette builds the 500 for an unhandled exception in ServerErrorMiddleware, which sits outside every user middleware, so
+    that reply carries no Access-Control-Allow-Origin header and a browser reports it as a CORS failure instead of a server error.
+    Answering here keeps the real status visible to the portal. The exception is logged with its traceback; the body carries only
+    a generic message and the request id."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_wrapper(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except HTTPException:
+            raise  # BodyTooLarge and friends are handled by the middleware that raised them
+        except Exception as exc:
+            import logging
+            from asaa_ap.observability import REQUEST_ID
+            logging.getLogger("asaa.request").error("unhandled_exception", extra={"method": scope.get("method"), "path": scope.get("path")}, exc_info=exc)
+            if started:
+                raise
+            body = json.dumps({"detail": "Internal server error", "request_id": REQUEST_ID.get()}).encode()
+            await send({"type": "http.response.start", "status": 500,
+                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body})
