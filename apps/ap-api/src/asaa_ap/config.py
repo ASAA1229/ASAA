@@ -26,10 +26,17 @@ class ProducerMapping(BaseModel):
         return self
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ASAA_AP_", env_file=".env", extra="ignore", populate_by_name=True)
+# Development default. Production refuses it (see production_database_must_be_postgresql).
+DEFAULT_DATABASE_URL = "sqlite:///./asaa_ap.db"
 
-    database_url: str = "sqlite:///./asaa_ap.db"
+
+class Settings(BaseSettings):
+    # hide_input_in_errors: a failed validation must not print the settings input (database URL, keys) into startup logs.
+    model_config = SettingsConfigDict(
+        env_prefix="ASAA_AP_", env_file=".env", extra="ignore", populate_by_name=True, hide_input_in_errors=True
+    )
+
+    database_url: str = DEFAULT_DATABASE_URL
     environment: Literal["development", "test", "staging", "production"] = "development"
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=10, ge=0, le=100)
@@ -145,7 +152,16 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def production_database_must_be_postgresql(self):
         if self.environment == "production" and not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
-            raise ValueError("Production requires a PostgreSQL database URL")
+            # Never echo the URL itself: it may carry a password. Only say which variable to set and why it was rejected.
+            reason = (
+                "ASAA_AP_DATABASE_URL is not set, so the development SQLite default was used"
+                if self.database_url == DEFAULT_DATABASE_URL
+                else "ASAA_AP_DATABASE_URL does not start with postgresql+psycopg:// or postgresql://"
+            )
+            raise ValueError(
+                "Production requires a PostgreSQL database URL: set ASAA_AP_DATABASE_URL to "
+                f"postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require ({reason})"
+            )
         if self.environment == "production" and self.identity_provider == "memory":
             raise ValueError("The in-memory identity provider must not be used in production")
         if self.environment == "production" and self.notification_provider == "memory":
