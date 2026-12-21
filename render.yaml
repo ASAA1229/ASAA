@@ -1,6 +1,12 @@
-# Free-tier-ready definition for the API (Render Blueprint). Nothing is created until the owner connects the repo in Render.
-# Database: create a free Postgres (Neon or Supabase) yourself and paste its connection string into ASAA_AP_DATABASE_URL below
-# as postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require (the API rejects the bare postgres:// scheme).
+# Render Blueprint for the ASAA API (free plan). This file defines exactly ONE service, `asaa-api`
+# (https://asaa-api.onrender.com); tests/test_render_blueprint.py in apps/ap-api enforces that.
+# Connect this repository to Render through ONE Blueprint only. A second Blueprint (or a manual service) built from
+# this file creates another service whose onrender.com URL gets a random suffix (asaa-api-a122 is one) and whose
+# sync: false secrets are empty, so it fails at start with "Production requires a PostgreSQL database URL".
+# Delete such copies in the Render dashboard; do not give them a database of their own.
+# Database: a free Postgres (Neon, sin1). Paste its connection string into ASAA_AP_DATABASE_URL (sync: false = secret,
+# set in the dashboard, never committed) as postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
+# (the API rejects the bare postgres:// scheme). scripts/render-start.sh refuses to start when it is unset.
 # Render's free plan has no pre-deploy command, so migrations run at container start (single instance only).
 services:
   - type: web
