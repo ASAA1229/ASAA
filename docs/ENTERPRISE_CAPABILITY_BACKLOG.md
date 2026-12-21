@@ -10,13 +10,14 @@
 | Area | Repository evidence | Initial assessment |
 |---|---|---|
 | Web portal | Vite + React app (`src/App.jsx`); `src/workspaces/inventory.json` lists 73 workspaces (39 `functional`: wired to the API with permission checks; 34 `partial`: backend exists, portal shows a generic preview or incomplete view) | Existing; UAT and full route/function audit open |
-| API | FastAPI, SQLAlchemy 2, Alembic (migrations 0001–0034), psycopg 3, PyJWT RS256 verification (JWKS or public key; the API never issues tokens) | Existing foundation; real identity-provider acceptance open |
+| API | FastAPI, SQLAlchemy 2, Alembic (migrations 0001–0035), psycopg 3, PyJWT RS256 verification (JWKS or public key; the API never issues tokens) | Existing foundation; real identity-provider acceptance open |
 | Identity | Portal OIDC authorization code + PKCE (`src/identity/`); API token verification with optional ACR/AMR enforcement; Keycloak and SCIM identity-sync adapters (`asaa_identity`) | Implemented; verified only against a local Keycloak realm |
 | People | PeopleWorkspace.jsx; `asaa_people` (HR, lifecycle, onboarding, offboarding, leave policy) | Existing; lifecycle and UAT gap assessment required |
 | Payroll | PayrollWorkspace.jsx; `asaa_people` payroll and payroll rule sets | Existing; statutory and payroll correctness verification required |
 | Procurement | ProcurementWorkspace.jsx; purchase requests (`asaa_ap`) and purchase to pay (`asaa_payables`) | Existing; sourcing and controls coverage to verify |
 | Supplier | SupplierWorkspace.jsx; supplier register and status transitions (`asaa_ap`) | Existing; supplier lifecycle/risk coverage to verify |
 | Accounts receivable | ReceivablesWorkspace.jsx and receivables panels; `asaa_ap` AR, credit notes, debit/refund/dispute adjustments | Existing; reconciliation/collections coverage to verify |
+| General ledger | LedgerWorkspace.jsx (Accounting & reconciliation); `asaa_ledger` chart of accounts, periods with close/reopen, balanced journals with maker-checker posting and reversal, trial balance, account ledger, basic statements (migration 0035) | Existing since 2026-12-20; subledger posting, tax, multi-entity and FX open (see [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md)) |
 | Projects | ProjectsWorkspace.jsx and ProjectDetail.jsx; `asaa_delivery` projects, time billing, tasks, deadline reminders | Existing; portfolio/resource/cost coverage to verify |
 | Workforce finance | WorkforceFinanceWorkspace.jsx; `asaa_workforce_finance` timesheets and expenses with expense policy | Existing; domain overlap and canonical data ownership review |
 | Administration and governance | AdministrationWorkspace.jsx, PlatformWorkspaces.jsx (governance, audit trail, notifications, reports, backup/recovery, identity sync, integration events, ecosystem status) | Existing; authorization-negative and UAT evidence open |

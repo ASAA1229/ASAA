@@ -9,7 +9,7 @@ Status and release evidence live in [`docs/`](docs/). The architecture and capab
 | Path | Contents |
 |---|---|
 | `src/` | Portal: `App.jsx`, the workspace components (`*Workspace.jsx`, `OperationsPanels.jsx`, `PlatformWorkspaces.jsx`), OIDC sign-in (`src/identity/`), workspace registry and `src/workspaces/inventory.json` (73 workspaces: 39 `functional`, 34 `partial`) |
-| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0034`), pytest suite (`tests/`), operational scripts (`scripts/`) |
+| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0035`), pytest suite (`tests/`), operational scripts (`scripts/`) |
 | `tests/` | Portal tests: `web/` (node --test), `ui/` (Vitest + Testing Library), `e2e/` (Playwright + axe) |
 | `contracts/ecosystem/v1/` | Ecosystem registry and JSON schemas (service manifest, event envelope) shared with sibling repositories |
 | `deploy/` | Deployment rehearsal (`docker-compose.yml`, `rehearsal.sh`) and the Windows local-production stack (`local-prod/`) |
@@ -45,6 +45,8 @@ Lockfiles are not committed; run `npm install` after cloning.
 - Portal: copy `.env.example` to `.env.local`. Keys: `VITE_API_BASE_URL`, `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_REDIRECT_URI`, `VITE_OIDC_SCOPES`. Identity endpoints must use https except on localhost/127.0.0.1.
 - API: copy `apps/ap-api/.env.example` to `apps/ap-api/.env`. Settings use the `ASAA_AP_` prefix (`apps/ap-api/src/asaa_ap/config.py`); the Keycloak identity-sync adapter uses `ASAA_IDENTITY_KEYCLOAK_*`. Production (`ASAA_AP_ENVIRONMENT=production`) requires a PostgreSQL URL, explicit CORS origins, and disables `/docs`; `/metrics` is disabled unless `ASAA_AP_METRICS_TOKEN` is set.
 - The API only verifies RS256 bearer tokens (JWKS URL or public key); it never issues tokens or stores passwords.
+- Sleeping API host (Render free tier, 40-90 s cold start): the portal treats a network error, 502/504, or a non-JSON 503 as "server starting" (`src/apiWake.js`). Reads poll `/health` with backoff for up to 2 minutes, show a "Waking the ASAA server" banner and then retry once; writes are never replayed and report that the change was not saved. If the server does not come up in time the portal shows a Retry button. Production builds also send one `/health` request on page load so the API starts waking while the user signs in. A JSON 503 from the API itself (for example, token verification not configured) is shown as-is.
+- Account identity: the shell shows the signed-in account's name, email and organization from the verified ID token, the access token and `GET /api/v1/me`. Tokens and profile stay in memory; browser storage holds only the SSO transaction and a no-token resume flag, so the same account shows the same data on every device.
 
 ## API surface
 
@@ -59,6 +61,7 @@ Operational endpoints: `GET /health`, `GET /ready`, `GET /metrics`, `GET /.well-
 | `asaa_workforce_finance` | `/workforce-finance` (timesheets, expenses) |
 | `asaa_delivery` | `/delivery` (service delivery, projects, project management, tasks) |
 | `asaa_banking` | `/banking` (dummy mode only; no real bank connection) |
+| `asaa_ledger` | `/gl` (general ledger: chart of accounts, periods, journals with maker-checker posting and reversal, trial balance, account ledger, financial statements; no automatic subledger posting yet) |
 | `asaa_governance` | `/master-data`, `/governance`, `/administration`, `/authorization` |
 | `asaa_identity` | `/identity-sync` (worker: `python -m asaa_identity.worker`) |
 | `asaa_notifications` | `/notifications` |
