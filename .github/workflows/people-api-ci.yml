@@ -5,11 +5,13 @@ on:
     branches: [main, dev, new, fix, test]
     paths:
       - "apps/ap-api/**"
+      - "render.yaml"
       - ".github/workflows/people-api-ci.yml"
   pull_request:
     branches: [new, main, dev]
     paths:
       - "apps/ap-api/**"
+      - "render.yaml"
       - ".github/workflows/people-api-ci.yml"
 
 permissions:
