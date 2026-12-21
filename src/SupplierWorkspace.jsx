@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Building2, Check, Edit3, Plus, Save, ShieldCheck, X } from "lucide-react";
 
 const fields = [
@@ -13,7 +13,11 @@ const fields = [
 ];
 const statuses = ["Draft", "Pending Verification", "Active", "On Hold", "Suspended", "Archived"];
 
-export default function SupplierWorkspace({ suppliers = [], api, claims = {}, onChanged }) {
+/**
+ * Supplier directory. Without `onNavigate` the selection lives in component state (AP · Payables). With `onNavigate` the page is
+ * driven by the URL (`route` = { id, mode: "list" | "detail" | "new" | "edit" }) so detail and edit pages survive a refresh.
+ */
+export default function SupplierWorkspace({ suppliers = [], api, claims = {}, onChanged, route, onNavigate }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const canWrite = permissions.includes("supplier:write");
   const canStatus = permissions.includes("supplier:status");
@@ -35,16 +39,37 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
       .filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase())
   ), [suppliers, query]);
 
-  const startCreate = () => {
+  const openCreate = () => {
     setSelectedId(""); setCreating(true); setEditing(true); setError(""); setNotice(""); setReason("");
     setForm(Object.fromEntries(fields.map(([key]) => [key, ""])));
   };
-  const startEdit = () => {
-    if (!selected) return;
+  const openEdit = row => {
+    if (!row) return;
     setCreating(false); setEditing(true); setError(""); setNotice("");
-    setForm(Object.fromEntries(fields.map(([key]) => [key, selected[key] || ""])));
+    setForm(Object.fromEntries(fields.map(([key]) => [key, row[key] || ""])));
   };
-  const closeEdit = () => { setEditing(false); setCreating(false); setError(""); setDupes(null); };
+  const routedMode = route?.mode, routedId = route?.id || "";
+  const routedRow = suppliers.find(row => row.id === routedId) || null;
+  useEffect(() => {
+    if (!onNavigate) return;
+    if (routedMode === "new") { openCreate(); return; }
+    setSelectedId(routedId); setDupes(null);
+    if (routedMode === "edit" && routedRow) openEdit(routedRow);
+    else { setEditing(false); setCreating(false); }
+  // openCreate/openEdit only set state; re-run when the URL (or the loaded record) changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onNavigate ? routedMode : null, onNavigate ? routedId : null, onNavigate ? Boolean(routedRow) : null]);
+  const startCreate = () => (onNavigate ? onNavigate(null, "new") : openCreate());
+  const startEdit = () => (onNavigate ? selected && onNavigate(selected.id, "edit") : openEdit(selected));
+  const closeEdit = () => {
+    setError(""); setDupes(null);
+    if (onNavigate) { onNavigate(creating ? null : selectedId || null, "detail"); return; }
+    setEditing(false); setCreating(false);
+  };
+  const select = id => {
+    if (onNavigate) { onNavigate(id, "detail"); return; }
+    setSelectedId(id); setEditing(false); setCreating(false); setError(""); setNotice("");
+  };
   const checkDuplicates = async () => {
     const legal = (form.legal_name || "").trim();
     if (legal.length < 2) { setError("Enter a legal name of at least 2 characters to check for duplicates."); return; }
@@ -67,6 +92,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
       });
       setNotice(creating ? "Supplier created as Draft." : "Supplier details updated. Identity changes may require reverification.");
       setEditing(false); setCreating(false); await onChanged?.();
+      if (onNavigate) onNavigate(creating ? null : selected.id, "detail");
     } catch (err) {
       setError(err.message || "Supplier could not be saved.");
     } finally { setBusy(false); }
@@ -103,7 +129,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
       <div className="list-tools"><div className="search-box"><Building2 size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search suppliers…"/></div><span>{filtered.length} suppliers</span></div>
       <div className="supplier-layout">
         <div className="supplier-list">
-          {filtered.map(row => <button key={row.id} className={`supplier-row ${selectedId === row.id ? "selected" : ""}`} onClick={() => { setSelectedId(row.id); setEditing(false); setCreating(false); setError(""); setNotice(""); }}>
+          {filtered.map(row => <button key={row.id} className={`supplier-row ${selectedId === row.id ? "selected" : ""}`} onClick={() => select(row.id)}>
             <span className="supplier-avatar"><Building2 size={17}/></span><span className="supplier-row-copy"><b>{row.legal_name}</b><small>{row.supplier_code || row.category || "Supplier record"}</small></span>
             <span className={`status status-${(row.status || "unknown").toLowerCase().replaceAll(" ", "-")}`}>{row.status}</span>
           </button>)}
@@ -138,7 +164,8 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
               <button className="btn btn-primary" disabled={busy || reason.trim().length < 3}>Apply status change</button>
             </form>}
             {selected.notes && <div className="supplier-notes"><small>Internal notes</small><p>{selected.notes}</p></div>}
-          </> : <div className="supplier-empty"><Building2 size={28}/><b>Select a supplier</b><span>Choose a record to view its details, edit it or manage its verification lifecycle.</span></div>}
+          </> : onNavigate && routedId ? <div className="supplier-empty" role="alert"><Building2 size={28}/><b>Supplier not found</b><span>This supplier does not exist or your account cannot see it.</span></div>
+          : <div className="supplier-empty"><Building2 size={28}/><b>Select a supplier</b><span>Choose a record to view its details, edit it or manage its verification lifecycle.</span></div>}
         </div>
       </div>
       {!canWrite && !canStatus && <p className="field-help">Read-only supplier access. Edit and lifecycle actions require explicit API permissions.</p>}

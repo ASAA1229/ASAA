@@ -1,6 +1,7 @@
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -24,6 +25,36 @@ class ARCustomerCreate(BaseModel):
         if value and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Invalid email address")
         return value.strip().casefold() if value else value
+
+
+class ARCustomerUpdate(BaseModel):
+    """Edit of a customer's identity and contact fields. Only fields sent are changed; legal_name cannot be cleared."""
+    model_config = ConfigDict(extra="forbid")
+    customer_code: str | None = Field(default=None, min_length=1, max_length=64)
+    legal_name: str | None = Field(default=None, min_length=2, max_length=240)
+    trading_name: str | None = Field(default=None, max_length=240)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=64)
+    billing_address: dict | None = None
+
+    @field_validator("legal_name", "trading_name")
+    @classmethod
+    def trim_names(cls, value):
+        return value.strip() if value else value
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value):
+        return ARCustomerCreate.validate_email(value)
+
+
+CUSTOMER_STATUSES = ("Active", "On Hold", "Inactive")
+
+
+class ARCustomerStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["Active", "On Hold", "Inactive"]
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class ARCustomerRead(BaseModel):
