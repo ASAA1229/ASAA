@@ -28,6 +28,10 @@ ADMIN_PERMISSIONS = [
     "tms:timesheet:read", "tms:timesheet:write", "tms:timesheet:submit", "expense:claim:read", "expense:claim:write", "audit:read",
 ]
 READER_PERMISSIONS = ["supplier:read"]
+# Workforce finance: a claimant (own claims only) and an approver (all claims, review, customers, suppliers) for maker-checker flows.
+CLAIMANT_PERMISSIONS = ["expense:claim:read", "expense:claim:write", "expense:claim:submit"]
+APPROVER_PERMISSIONS = ["expense:claim:read", "expense:claim:read:all", "expense:claim:review", "ar:customer:read", "ar:customer:write",
+                        "ar:customer:status", "supplier:read"]
 from asaa_registers.catalog import TYPES as _REGISTER_CATALOG  # noqa: E402
 
 REGISTER_TYPES = list(_REGISTER_CATALOG)
@@ -56,10 +60,14 @@ def main() -> int:
 
     args.token_file.parent.mkdir(parents=True, exist_ok=True)
     args.token_file.write_text(json.dumps({"admin": token("e2e-admin", ADMIN_PERMISSIONS), "reader": token("e2e-reader", READER_PERMISSIONS),
-                                           "reviewer": token("e2e-reviewer", REVIEWER_PERMISSIONS)}))
+                                           "reviewer": token("e2e-reviewer", REVIEWER_PERMISSIONS),
+                                           "claimant": token("e2e-claimant", CLAIMANT_PERMISSIONS),
+                                           "approver": token("e2e-approver", APPROVER_PERMISSIONS)}))
 
     tmp = tempfile.mkdtemp(prefix="asaa-e2e-")
-    env = {**os.environ, "ASAA_AP_DATABASE_URL": f"sqlite:///{Path(tmp, 'e2e.db').as_posix()}", "ASAA_AP_ENVIRONMENT": "test",
+    # Ambient identity settings (for example a developer's ASAA_AP_JWT_JWKS_URL) would take precedence over the generated key.
+    inherited = {k: v for k, v in os.environ.items() if k not in {"ASAA_AP_JWT_JWKS_URL", "ASAA_AP_REQUIRED_ACR", "ASAA_AP_REQUIRED_AMR"}}
+    env = {**inherited, "ASAA_AP_DATABASE_URL": f"sqlite:///{Path(tmp, 'e2e.db').as_posix()}", "ASAA_AP_ENVIRONMENT": "test",
            "ASAA_AP_JWT_PUBLIC_KEY": public, "ASAA_AP_JWT_ISSUER": ISSUER, "ASAA_AP_JWT_AUDIENCE": AUDIENCE,
            "ASAA_AP_CORS_ORIGINS": json.dumps([args.cors_origin]), "ASAA_AP_LOG_LEVEL": "WARNING"}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, capture_output=True)

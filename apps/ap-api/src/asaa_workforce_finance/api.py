@@ -5,6 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
+from asaa_ap.schemas import AuditRead
+from asaa_delivery.models import Attachment
+from asaa_delivery.tasks import AttachmentIn, dump_attachment
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
 from asaa_workforce_finance.models import Timesheet, TimeEntry, ExpenseClaim, ExpensePolicyRule
@@ -132,13 +135,80 @@ def create_expense(payload: ExpenseCreate, db: Db,
 
 @router.get("/expenses", response_model=list[ExpenseRead])
 def list_expenses(db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:read"))],
-    status: str | None = None, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
+    status: str | None = None, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0),
+    mine: bool = Query(default=False, description="Only the caller's own claims, even for a reader with expense:claim:read:all")):
     stmt = select(ExpenseClaim).where(ExpenseClaim.organization_id == principal.organization_id)
-    if "expense:claim:read:all" not in principal.permissions:
+    if mine or "expense:claim:read:all" not in principal.permissions:
         stmt = stmt.where(ExpenseClaim.employee_subject == principal.subject)
     if status:
         stmt = stmt.where(ExpenseClaim.status == status)
     return db.scalars(stmt.order_by(ExpenseClaim.created_at.desc()).offset(offset).limit(limit)).all()
+
+def visible_expense(db, claim_id, principal):
+    """A claim the caller may see: their own, or any claim in the organization with expense:claim:read:all. Others are reported as
+    not found so claim ids of colleagues cannot be probed."""
+    row = owned_expense(db, claim_id, principal.organization_id)
+    if row.employee_subject != principal.subject and "expense:claim:read:all" not in principal.permissions:
+        raise HTTPException(status_code=404, detail="Expense claim not found")
+    return row
+
+
+@router.get("/expenses/{claim_id}", response_model=ExpenseRead)
+def get_expense(claim_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:read"))]):
+    return visible_expense(db, claim_id, principal)
+
+
+@router.get("/expenses/{claim_id}/history", response_model=list[AuditRead])
+def expense_history(claim_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:read"))]):
+    """Approval history of one claim (created, updated, submitted, reviewed, reimbursed, documents), oldest first, from the audit log."""
+    row = visible_expense(db, claim_id, principal)
+    return db.scalars(select(AuditEvent).where(AuditEvent.organization_id == principal.organization_id, AuditEvent.entity_type == "expense_claim",
+                                               AuditEvent.entity_id == row.id).order_by(AuditEvent.created_at, AuditEvent.id)).all()
+
+
+@router.get("/expenses/{claim_id}/attachments")
+def expense_attachments(claim_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:read"))]):
+    """Supporting documents (metadata and a private storage key; the file itself lives in approved object storage)."""
+    row = visible_expense(db, claim_id, principal)
+    return [dump_attachment(a) for a in db.scalars(select(Attachment).where(Attachment.organization_id == row.organization_id, Attachment.entity_type == "expense_claim",
+                                                                            Attachment.entity_id == row.id).order_by(Attachment.uploaded_at)).all()]
+
+
+def editable_own_expense(db, claim_id, principal):
+    row = owned_expense(db, claim_id, principal.organization_id)
+    if row.employee_subject != principal.subject:
+        raise HTTPException(status_code=404 if "expense:claim:read:all" not in principal.permissions else 403,
+                            detail="Expense claim not found" if "expense:claim:read:all" not in principal.permissions else "Only the claim owner can change its documents")
+    if row.status not in {"Draft", "Rejected"}:
+        raise HTTPException(status_code=409, detail="Documents can only change while the claim is Draft or Rejected")
+    return row
+
+
+@router.post("/expenses/{claim_id}/attachments", status_code=201)
+def attach_to_expense(claim_id: str, payload: AttachmentIn, db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:write"))],
+                      x_correlation_id: Annotated[str | None, Header()] = None):
+    row = editable_own_expense(db, claim_id, principal)
+    att = Attachment(organization_id=row.organization_id, entity_type="expense_claim", entity_id=row.id, uploaded_by=principal.subject, **payload.model_dump())
+    db.add(att)
+    db.flush()
+    audit(db, principal, "expense.attachment_added", "expense_claim", row.id, {"attachment_id": att.id, "file_name": att.file_name}, x_correlation_id)
+    db.commit()
+    return dump_attachment(att)
+
+
+@router.delete("/expenses/{claim_id}/attachments/{attachment_id}")
+def remove_expense_attachment(claim_id: str, attachment_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("expense:claim:write"))],
+                              x_correlation_id: Annotated[str | None, Header()] = None):
+    row = editable_own_expense(db, claim_id, principal)
+    att = db.scalar(select(Attachment).where(Attachment.id == attachment_id, Attachment.organization_id == row.organization_id,
+                                             Attachment.entity_type == "expense_claim", Attachment.entity_id == row.id))
+    if not att:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    db.delete(att)
+    audit(db, principal, "expense.attachment_removed", "expense_claim", row.id, {"attachment_id": attachment_id}, x_correlation_id)
+    db.commit()
+    return {"removed": attachment_id}
+
 
 @router.post("/expenses/{claim_id}/submit", response_model=ExpenseRead)
 def submit_expense(claim_id: str, payload: ExpenseReview, db: Db,

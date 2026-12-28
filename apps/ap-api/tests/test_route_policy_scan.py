@@ -12,7 +12,7 @@ SELF_SCOPED = {"/api/v1/notifications/preferences/me", "/api/v1/reports/summary"
 PER_REGISTER = "/api/v1/registers"
 # Mutating routes whose audit record is written by the service layer they call (suppliers, AR, identity sync processing, notification processing).
 SERVICE_AUDITED = {"/api/v1/ap/suppliers", "/api/v1/ap/suppliers/{supplier_id}", "/api/v1/ap/suppliers/{supplier_id}/status", "/api/v1/ar/customers",
-                   "/api/v1/ar/invoices", "/api/v1/ar/invoices/{invoice_id}", "/api/v1/ar/invoices/{invoice_id}/issue", "/api/v1/ar/receipts",
+                   "/api/v1/ar/customers/{customer_id}", "/api/v1/ar/customers/{customer_id}/status", "/api/v1/ar/invoices", "/api/v1/ar/invoices/{invoice_id}", "/api/v1/ar/invoices/{invoice_id}/issue", "/api/v1/ar/receipts",
                    "/api/v1/ar/receipts/{receipt_id}/allocations", "/api/v1/identity-sync/process", "/api/v1/identity-sync/reconcile",
                    "/api/v1/notifications/process"}
 

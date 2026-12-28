@@ -1,8 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../../src/App.jsx";
-import { isWakeFailure, waitForApi, wakeSettings, WAKE_DELAYS_MS, WAKE_MAX_WAIT_MS } from "../../src/apiWake.js";
+import { isWakeFailure, resetApiWake, waitForApi, wakeSettings, WAKE_COOLDOWN_MS, WAKE_DELAYS_MS, WAKE_MAX_WAIT_MS } from "../../src/apiWake.js";
 import { makeToken } from "./helpers.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -38,8 +38,8 @@ async function connectWith(claims) {
   await userEvent.click(screen.getByRole("button", { name: /Connect with development token/ }));
 }
 
-beforeEach(() => { wakeSettings.delays = [5]; wakeSettings.maxWaitMs = 8000; });
-afterEach(() => { wakeSettings.delays = WAKE_DELAYS_MS; wakeSettings.maxWaitMs = WAKE_MAX_WAIT_MS; });
+beforeEach(() => { resetApiWake(); wakeSettings.delays = [5]; wakeSettings.maxWaitMs = 8000; wakeSettings.cooldownMs = WAKE_COOLDOWN_MS; });
+afterEach(() => { resetApiWake(); wakeSettings.delays = WAKE_DELAYS_MS; wakeSettings.maxWaitMs = WAKE_MAX_WAIT_MS; wakeSettings.cooldownMs = WAKE_COOLDOWN_MS; });
 
 describe("waking a sleeping hosted API", () => {
   it("classifies proxy and network failures as wake failures, real API answers as not", () => {
@@ -97,6 +97,78 @@ describe("waking a sleeping hosted API", () => {
     await userEvent.click(screen.getByRole("button", { name: /Retry/ }));
     expect(await screen.findByText("API connected", {}, { timeout: 10000 })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/did not start in time/)).not.toBeInTheDocument());
+  });
+
+  it("backs off exponentially and stays within the overall limit", async () => {
+    let clock = 0; const waits = [];
+    const result = await waitForApi("https://backoff.example.test", {
+      fetchImpl: async () => proxyPage(502), delays: WAKE_DELAYS_MS, maxWaitMs: 40000,
+      wait: async ms => { waits.push(ms); clock += ms; }, now: () => clock,
+    });
+    expect(result).toBe(false);
+    expect(WAKE_DELAYS_MS).toEqual([1000, 2000, 4000, 8000, 15000]);
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 15000]);
+    expect(clock).toBeLessThanOrEqual(40000);
+  });
+
+  it("after giving up, fails fast for the cooldown instead of polling again, until reset", async () => {
+    let polls = 0; let clock = 0;
+    const fetchImpl = async () => { polls += 1; throw new TypeError("down"); };
+    const options = { fetchImpl, delays: [1000], maxWaitMs: 2500, cooldownMs: 30000, wait: async ms => { clock += ms; }, now: () => clock };
+    expect(await waitForApi("https://cool.example.test", options)).toBe(false);
+    const afterFirst = polls;
+    expect(await waitForApi("https://cool.example.test", options)).toBe(false);
+    expect(polls).toBe(afterFirst);
+    clock += 30001;
+    expect(await waitForApi("https://cool.example.test", options)).toBe(false);
+    expect(polls).toBeGreaterThan(afterFirst);
+    resetApiWake("https://cool.example.test");
+    const resumed = polls;
+    expect(await waitForApi("https://cool.example.test", { ...options, fetchImpl: async () => { polls += 1; return json({ status: "ok" }); } })).toBe(true);
+    expect(polls).toBe(resumed + 1);
+  });
+
+  it("times out a hung /health probe and tries again", async () => {
+    let probes = 0;
+    const fetchImpl = (url, { signal }) => {
+      probes += 1;
+      if (probes > 1) return Promise.resolve(json({ status: "ok" }));
+      return new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    };
+    expect(await waitForApi("https://hung.example.test", { fetchImpl, delays: [1], attemptTimeoutMs: 20 })).toBe(true);
+    expect(probes).toBe(2);
+  });
+
+  it("stops probing once every waiting caller has cancelled", async () => {
+    const signals = [];
+    const fetchImpl = (url, { signal }) => { signals.push(signal); return Promise.reject(new TypeError("down")); };
+    const controller = new AbortController();
+    const waiting = waitForApi("https://cancel.example.test", { fetchImpl, delays: [10000], maxWaitMs: 60000, signal: controller.signal });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    controller.abort();
+    expect(await waiting).toBe(false);
+    const probes = signals.length;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(signals.length).toBe(probes);
+    expect(await waitForApi("https://cancel.example.test", { fetchImpl: async () => json({ status: "ok" }), delays: [1] })).toBe(true);
+  });
+
+  it("does not restart the /health poll when the app re-renders after giving up (regression: console flood)", async () => {
+    wakeSettings.maxWaitMs = 60; wakeSettings.cooldownMs = 60000;
+    const api = sleepyApi({ wakeAfter: 1e9 });
+    await connectWith({ sub: "u1", permissions: ["expense:claim:read", "expense:policy:read"] });
+    expect(await screen.findByText(/did not start in time/, {}, { timeout: 10000 })).toBeInTheDocument();
+    await userEvent.click(within(document.querySelector("nav")).getByRole("button", { name: /^Expenses/ }));
+    await waitFor(() => expect(api.calls.some(c => c.startsWith("GET /api/v1/workforce-finance/expenses"))).toBe(true));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const polls = api.healthPolls;
+    const requests = api.calls.length;
+    const search = screen.getByPlaceholderText("Find a module…");
+    for (const ch of "expens") await userEvent.type(search, ch); // each keystroke re-renders App
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(api.healthPolls).toBe(polls);
+    expect(api.calls.length).toBe(requests); // panels do not re-fire their requests on an unrelated re-render
+    expect(polls).toBeLessThan(30);
   });
 
   it("shows the API's own 503 detail instead of treating it as a cold start", async () => {
