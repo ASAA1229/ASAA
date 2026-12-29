@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
+from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
 from asaa_governance.scope import AccessScope, require_scoped_permission
 from asaa_people.scoping import employee_clause, payroll_entry_clause, payroll_run_clause
@@ -128,7 +129,8 @@ def add_employment_record(employee_id: str, payload: EmploymentRecordCreate, db:
         created_by=principal.subject, **payload.model_dump(),
     )
     previous_status = employee.status
-    takes_effect_now = payload.effective_from <= date.today() and (payload.effective_to is None or payload.effective_to >= date.today())
+    on = business_today(db, principal.organization_id)
+    takes_effect_now = payload.effective_from <= on and (payload.effective_to is None or payload.effective_to >= on)
     if takes_effect_now:
         employee.status = payload.status
         employee.employment_type = payload.employment_type

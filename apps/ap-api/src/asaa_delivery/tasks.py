@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
-from asaa_ap.org_time import org_today_or_none
+from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
 from asaa_delivery.api import CODE, audit, flush_unique, iso, now
 from asaa_delivery.models import Attachment, Project, ProjectMember, Task, TaskComment, TaskDependency
@@ -106,7 +106,7 @@ def hrs(value) -> str:
 
 
 def today(db: Session, org: str) -> date:
-    return org_today_or_none(db, org) or date.today()  # without an organization time zone the UTC date is the basis
+    return business_today(db, org)
 
 
 def is_overdue(task: Task, on: date) -> bool:

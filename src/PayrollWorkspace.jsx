@@ -120,7 +120,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:compensation:write") && <section className="payroll-panel">
       <Heading icon={Plus} title="Propose compensation" subtitle="Every proposal requires independent approval before becoming approved compensation"/>
-      <form className="payroll-form" onSubmit={e=>submit(e,"/api/v1/payroll/compensation",{
+      <form className="payroll-form" aria-label="Compensation record" onSubmit={e=>submit(e,"/api/v1/payroll/compensation",{
         employee_id:form.comp_employee || selectedEmployeeId, currency:(form.currency||"INR").toUpperCase(),
         pay_basis:form.pay_basis||"Fixed", gross_amount:form.gross_amount, frequency:form.frequency||"Monthly",
         effective_from:form.comp_effective_from, effective_to:form.comp_effective_to||null
@@ -136,7 +136,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:rules:read") && <section className="payroll-panel">
       <Heading icon={ShieldCheck} title="Payroll rule sets" subtitle="Owner-entered rules; only an independently approved set covering the run period is ever applied. No rates are built in." count={data.ruleSets.length}/>
-      {can("payroll:rules:write") && <form className="payroll-form" onSubmit={e=>{
+      {can("payroll:rules:write") && <form className="payroll-form" aria-label="Payroll rule set" onSubmit={e=>{
         const lines=(form.rs_lines||"").split("\n").map(x=>x.trim()).filter(Boolean).map(row=>{const [line_type,code,basis,value,cap,borne_by]=row.split(",").map(x=>x.trim());
           return {line_type,code,basis,...(basis==="fixed"?{fixed_amount:value}:{rate:value}),cap_amount:cap||null,borne_by:borne_by||"employee"};});
         submit(e,"/api/v1/payroll/rule-sets",{code:form.rs_code,currency:(form.rs_currency||"").toUpperCase(),effective_from:form.rs_from,effective_to:form.rs_to||null,rounding_mode:form.rs_rounding,lines},"Rule set proposed for independent approval.");}}>
@@ -154,7 +154,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:read") && <section className="payroll-panel">
       <Heading icon={CalendarDays} title="Payroll periods" subtitle="Period dates and lifecycle are controlled by the API" count={data.periods.length}/>
-      {can("payroll:period:write") && <form className="payroll-form" onSubmit={e=>submit(e,"/api/v1/payroll/periods",{period_code:form.period_code,start_date:form.period_start,end_date:form.period_end},"Payroll period created.")}>
+      {can("payroll:period:write") && <form className="payroll-form" aria-label="Payroll period" onSubmit={e=>submit(e,"/api/v1/payroll/periods",{period_code:form.period_code,start_date:form.period_start,end_date:form.period_end},"Payroll period created.")}>
         {field("period_code","Period code")}{field("period_start","Start date","date")}{field("period_end","End date","date")}
         <button className="btn btn-primary" disabled={busy}>Create period</button>
       </form>}
@@ -163,7 +163,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:read") && <section className="payroll-panel">
       <Heading icon={Wallet} title="Payroll runs" subtitle="Prepare, reconcile, submit and independently approve payroll runs" count={data.runs.length}/>
-      {can("payroll:run:write") && <form className="payroll-form" onSubmit={e=>submit(e,"/api/v1/payroll/runs",{period_id:form.run_period,run_code:form.run_code,currency:(form.run_currency||"INR").toUpperCase()},"Payroll run created.")}>
+      {can("payroll:run:write") && <form className="payroll-form" aria-label="Payroll run" onSubmit={e=>submit(e,"/api/v1/payroll/runs",{period_id:form.run_period,run_code:form.run_code,currency:(form.run_currency||"INR").toUpperCase()},"Payroll run created.")}>
         {selectField("run_period","Payroll period",data.periods.filter(x=>x.status==="Open").map(x=>({value:x.id,label:x.period_code})))}
         {field("run_code","Run code")}{field("run_currency","Currency","text")}
         <button className="btn btn-primary" disabled={busy}>Create payroll run</button>

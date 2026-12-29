@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from asaa_ap.database import Base, get_db
 from asaa_ap.models import AuditEvent
 from asaa_ap.security import Principal, require_permission
+from asaa_ap.zones import TimeZoneName
 
 
 def utcnow():
@@ -109,7 +110,7 @@ class ProfileCreate(StrictModel):
     legal_name: str | None = Field(default=None, max_length=240)
     lifecycle_status: str = Field(default="Pre-Incorporation", pattern="^(Pre-Incorporation|Active|Dormant)$")
     country_code: str | None = Field(default=None, pattern="^[A-Z]{2}$")
-    timezone: str | None = Field(default=None, max_length=80)
+    timezone: TimeZoneName | None = None
     website: str | None = Field(default=None, max_length=300)
     registration_reference: str | None = Field(default=None, max_length=160)
     registered_address: dict | None = None
@@ -121,7 +122,7 @@ class ProfileUpdate(StrictModel):
     legal_name: str | None = Field(default=None, max_length=240)
     lifecycle_status: str | None = Field(default=None, pattern="^(Pre-Incorporation|Active|Dormant)$")
     country_code: str | None = Field(default=None, pattern="^[A-Z]{2}$")
-    timezone: str | None = Field(default=None, max_length=80)
+    timezone: TimeZoneName | None = None
     website: str | None = Field(default=None, max_length=300)
     registration_reference: str | None = Field(default=None, max_length=160)
     registered_address: dict | None = None

@@ -2,6 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
+import { useCreateRequest } from "./useCreateRequest.js";
+
+// Empty forms, shared by the buttons on the page and "Create new".
+const BLANK = {
+  message: { recipient_subject: "", template_code: "", channel: "email", variables: "" },
+  template: { code: "", channel: "email", subject_template: "", body_template: "", variables: "" },
+  delegation: { delegator_subject: "", delegate_subject: "", scope_code: "", action_code: "", effective_from: "", effective_to: "", reason: "" },
+  decision: { decision_type: "", title: "", scope_reference: "", rationale: "", decision_maker_subject: "" },
+  leavePolicy: { category: "", annual: "", carry: "0", enforce: false, count_mode: "calendar", weekend: "", holidays: false, accrual: "annual" }
+};
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
 const stamp = value => (value ? new Date(value).toLocaleString("en-IN") : "-");
@@ -67,6 +77,10 @@ export function NotificationsWorkspace({ api, claims, connected }) {
   const [actionError, setActionError] = useState("");
   const [form, setForm] = useState(null);
   const [send, setSend] = useState(null);
+  useCreateRequest({
+    message: () => { setTab("Outbox"); setSend(BLANK.message); },
+    "message-template": () => { setTab("Templates"); setForm(BLANK.template); }
+  });
   const outbox = useLoader(() => (connected && can("notification:outbox:read")
     ? Promise.all([api(`/api/v1/notifications/messages${statusFilter ? `?status=${statusFilter}` : ""}`), api("/api/v1/notifications/status")]) : Promise.resolve(null)), [connected, statusFilter, tab]);
   const templates = useLoader(() => (connected && can("notification:template:read") ? api("/api/v1/notifications/templates") : Promise.resolve([])), [connected, tab]);
@@ -81,7 +95,7 @@ export function NotificationsWorkspace({ api, claims, connected }) {
       {status && <div className="module-status-strip" aria-label="Delivery summary"><span><b>{status.pending}</b> pending</span><span><b>{status.sent}</b> sent</span><span><b>{status.suppressed}</b> suppressed</span><span><b>{status.dead_letter}</b> dead letter</span>{status.alert && <span role="status"><b>Attention needed</b></span>}</div>}
       <div className="list-tools"><label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All</option>{["Pending", "Sent", "DeadLetter", "Suppressed"].map(s => <option key={s}>{s}</option>)}</select></label>
         {can("notification:process") && <button className="btn btn-quiet" onClick={() => run(() => api("/api/v1/notifications/process", { method: "POST" }), "Delivery run completed.")}>Process due messages</button>}</div>
-      {can("notification:send") && <div className="list-tools"><button className="btn btn-quiet" onClick={() => setSend({ recipient_subject: "", template_code: "", channel: "email", variables: "" })}>Queue a message</button></div>}
+      {can("notification:send") && <div className="list-tools"><button className="btn btn-quiet" onClick={() => setSend(BLANK.message)}>Queue a message</button></div>}
       {send && <form className="admin-form" aria-label="Queue a notification" onSubmit={e => { e.preventDefault(); let variables = {}; try { variables = send.variables.trim() ? Object.fromEntries(send.variables.split(",").map(pair => { const [k, ...v] = pair.split("="); if (!k.trim() || !v.length) throw new Error("Variables must be written as name=value, comma separated."); return [k.trim(), v.join("=").trim()]; })) : {}; } catch (err) { setActionError(err.message); return; } run(() => api("/api/v1/notifications/send", { method: "POST", body: JSON.stringify({ recipient_subject: send.recipient_subject.trim(), template_code: send.template_code.trim(), channel: send.channel, variables }) }), "Message queued for delivery."); setSend(null); }}>
         <label>Recipient subject<input required value={send.recipient_subject} onChange={e => setSend({ ...send, recipient_subject: e.target.value })} /></label>
         <label>Template code<input required value={send.template_code} onChange={e => setSend({ ...send, template_code: e.target.value })} list="notification-template-codes" /></label>
@@ -94,7 +108,7 @@ export function NotificationsWorkspace({ api, claims, connected }) {
           {messages.map(m => <tr key={m.id}><td>{stamp(m.created_at)}</td><td>{m.recipient_subject}</td><td>{m.template_code}</td><td>{m.status}</td><td>{m.attempts}/{m.max_attempts}</td><td>{m.last_error || "-"}</td>
             <td>{m.status === "DeadLetter" && can("notification:process") && <button className="btn btn-quiet" aria-label={`Retry message ${m.id}`} onClick={() => run(() => api(`/api/v1/notifications/messages/${m.id}/retry`, { method: "POST" }), "Message queued for retry.")}>Retry</button>}</td></tr>)}</tbody></table></div>}</>)}
     {tab === "Templates" && (!can("notification:template:read") ? <div className="admin-empty"><b>Access not granted</b><span>This session does not include notification:template:read.</span></div> : <>
-      {can("notification:template:write") && <div className="list-tools"><button className="btn btn-primary" onClick={() => setForm({ code: "", channel: "email", subject_template: "", body_template: "", variables: "" })}>New template</button></div>}
+      {can("notification:template:write") && <div className="list-tools"><button className="btn btn-primary" onClick={() => setForm(BLANK.template)}>New template</button></div>}
       {form && <form className="admin-form" aria-label="New notification template" onSubmit={e => { e.preventDefault(); run(() => api("/api/v1/notifications/templates", { method: "POST", body: JSON.stringify({ code: form.code, channel: form.channel, subject_template: form.subject_template, body_template: form.body_template, allowed_variables: form.variables.split(",").map(v => v.trim()).filter(Boolean) }) }), "Template created."); }}>
         <label>Code<input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></label>
         <label>Channel<select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })}>{["email", "sms", "chat", "in_app"].map(c => <option key={c}>{c}</option>)}</select></label>
@@ -119,6 +133,10 @@ export function GovernanceWorkspace({ api, claims, connected }) {
   const can = p => perms.includes(p);
   const [tab, setTab] = useState("Delegations");
   const [form, setForm] = useState(null);
+  useCreateRequest({
+    delegation: () => { setTab("Delegations"); setForm(BLANK.delegation); },
+    decision: () => { setTab("Decisions"); setForm(BLANK.decision); }
+  });
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -133,7 +151,7 @@ export function GovernanceWorkspace({ api, claims, connected }) {
     <div className="list-heading"><div><h2>Governance</h2><p>Authority delegations and the decision register. A registered delegation does not change anyone&apos;s permissions; independent approval is required.</p></div></div>
     <div className="module-tabbar" role="tablist" aria-label="Governance registers">{["Delegations", "Decisions"].map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "selected" : ""} onClick={() => { setTab(t); setForm(null); }}>{t}</button>)}</div>
     <Messages error={actionError || delegations.error || decisions.error} notice={notice} />
-    {can(`${prefix}:create`) && <div className="list-tools"><button className="btn btn-primary" onClick={() => setForm(tab === "Delegations" ? { delegator_subject: "", delegate_subject: "", scope_code: "", action_code: "", effective_from: "", effective_to: "", reason: "" } : { decision_type: "", title: "", scope_reference: "", rationale: "", decision_maker_subject: "" })}>New {tab === "Delegations" ? "delegation" : "decision"}</button></div>}
+    {can(`${prefix}:create`) && <div className="list-tools"><button className="btn btn-primary" onClick={() => setForm(tab === "Delegations" ? BLANK.delegation : BLANK.decision)}>New {tab === "Delegations" ? "delegation" : "decision"}</button></div>}
     {tab === "Delegations" && can("governance:delegation:revoke") && <div className="list-tools"><button className="btn btn-quiet" onClick={async () => { setActionError(""); setNotice(""); try { const r = await api("/api/v1/governance/delegations/expire-due", { method: "POST" }); setNotice(`Expiry sweep complete${typeof r?.expired === "number" ? `: ${r.expired} delegation(s) expired` : ""}.`); delegations.reload(); } catch (e) { setActionError(e.message || "The expiry sweep failed."); } }}>Expire lapsed delegations</button><small className="field-help">Marks Approved delegations whose window has ended as Expired. Effective-now evaluation is unaffected.</small></div>}
     {form && <form className="admin-form" aria-label={`New ${tab === "Delegations" ? "delegation" : "decision"}`} onSubmit={e => { e.preventDefault(); const body = tab === "Delegations" ? { ...form, effective_from: isoFromLocal(form.effective_from), effective_to: isoFromLocal(form.effective_to) } : form; run(base, body, "Created for independent review."); }}>
       {Object.keys(form).map(k => <label key={k}>{k.replaceAll("_", " ")}<input required type={k.startsWith("effective") ? "datetime-local" : "text"} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>)}
@@ -239,6 +257,7 @@ export function LeavePolicyPanel({ api, claims, connected }) {
   const can = p => perms.includes(p);
   const allowed = can("hr:leave:policy:read");
   const [form, setForm] = useState(null);
+  useCreateRequest({ "leave-policy": () => setForm(BLANK.leavePolicy) });
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/hr/leave-policies") : Promise.resolve([])), [connected, allowed]);
@@ -251,7 +270,7 @@ export function LeavePolicyPanel({ api, claims, connected }) {
   const rows = Array.isArray(data) ? data : [];
   return <section className="panel list-panel" aria-label="Leave policy"><div className="list-heading"><div><h2>Leave policy</h2>
     <p>Pending owner policy: until a policy is approved by a second person, days are counted as calendar days with no accrual or eligibility rules and balances are informational.</p></div>
-    {can("hr:leave:policy:write") && <button className="btn btn-primary" onClick={() => setForm({ category: "", annual: "", carry: "0", enforce: false, count_mode: "calendar", weekend: "", holidays: false, accrual: "annual" })}>New or changed policy</button>}</div>
+    {can("hr:leave:policy:write") && <button className="btn btn-primary" onClick={() => setForm(BLANK.leavePolicy)}>New or changed policy</button>}</div>
     <Messages error={actionError || error} notice={notice} />
     {form && <form className="admin-form" aria-label="Leave policy form" onSubmit={e => { e.preventDefault(); run(`/api/v1/hr/leave-policies/${encodeURIComponent(form.category)}`, "PUT", { annual_entitlement_days: form.annual, carry_over_days: form.carry, enforce_balance: form.enforce, count_mode: form.count_mode, weekend_days: form.count_mode === "working" ? form.weekend.split(",").map(x => x.trim()).filter(Boolean).map(Number) : null, exclude_holidays: form.count_mode === "working" && form.holidays, accrual_mode: form.accrual }, "Policy saved and awaiting approval."); }}>
       <label>Leave category<input required value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} /></label>

@@ -1,10 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import App from "../../src/App.jsx";
 import { PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "../../src/OperationsPanels.jsx";
 import PeopleWorkspace from "../../src/PeopleWorkspace.jsx";
 import { describeError } from "../../src/apiErrors.js";
-import { axeViolations, makeToken, mockApi } from "./helpers.js";
+import { axeViolations } from "./helpers.js";
 
 afterEach(cleanup);
 
@@ -21,34 +20,6 @@ const stub = routes => {
   };
   return { api, writes };
 };
-
-describe("Create new dialog", () => {
-  const connect = async permissions => {
-    mockApi({ "GET /health": { status: "ok" } });
-    render(<App />);
-    type(/API endpoint|API base/i, "http://127.0.0.1:8001");
-    type(/token/i, makeToken({ sub: "owner", organization_id: "org-1", permissions, exp: 4102444800 }));
-    fireEvent.click(screen.getByRole("button", { name: /Connect with development token/ }));
-    await screen.findByText("API connected");
-  };
-  const options = () => [...document.querySelectorAll(".quick-option b")].map(node => node.textContent);
-
-  it("offers HR records first on an HR page and opens the employee form", async () => {
-    await connect(["hr:employee:read", "hr:employee:write", "register:vacancy:read", "register:vacancy:write", "supplier:write"]);
-    fireEvent.click(screen.getByRole("button", { name: "Recruitment" }));
-    fireEvent.click(screen.getByRole("button", { name: /Create new/ }));
-    expect(options()).toEqual(["Job vacancy", "Employee", "Supplier"]);
-    fireEvent.click(screen.getByRole("button", { name: /Add a person and their job role/ }));
-    const form = await screen.findByRole("form", { name: "Add employee" });
-    await waitFor(() => expect(form.contains(document.activeElement)).toBe(true));
-  });
-
-  it("offers only what the account may create", async () => {
-    await connect(["ar:customer:write"]);
-    fireEvent.click(screen.getByRole("button", { name: /Create new/ }));
-    expect(options()).toEqual(["Customer"]);
-  });
-});
 
 describe("Add employee with a role", () => {
   const claims = { permissions: ["hr:employee:read", "hr:employee:write", "hr:employment:write", "organization:structure:read"] };

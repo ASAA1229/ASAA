@@ -1,6 +1,6 @@
 """Register catalogue: which register types exist, which portal workspace shows them and which extra fields they accept.
 
-Field kinds: str, int, bool, date (YYYY-MM-DD), enum (with choices), ref (a reference NAME such as a secret-store key, never a secret),
+Field kinds: str, int, bool, date (YYYY-MM-DD), time (HH:MM), timezone (IANA name), enum (with choices), ref (a reference NAME such as a secret-store key, never a secret),
 strlist and transitions (workflow definitions only). Unknown fields are rejected so records cannot smuggle arbitrary data.
 These registers record governance information; they do not enforce it (for example a retention rule is not an automatic deletion job).
 """
@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
+
+from asaa_ap.zones import zone_or_none
 
 REF_NAME = re.compile(r"^[A-Za-z0-9_.:/-]{1,100}$")
 STATE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9 _-]{0,39}$")
@@ -134,7 +136,8 @@ _MORE = [
     RegisterType("team_space", "Team spaces & collaboration", "Team space", "Team spaces", (
         Field("purpose", "str", "Purpose"), Field("space_owner", "str", "Owner", True))),
     RegisterType("meeting", "Calendar & meetings", "Meeting record", "Meeting records", (
-        Field("meeting_date", "date", "Meeting date", True), Field("attendees", "str", "Attendees"), Field("decisions", "str", "Decisions"), Field("action_items", "str", "Action items"))),
+        Field("meeting_date", "date", "Meeting date", True), Field("start_time", "time", "Start time"), Field("duration_minutes", "int", "Length in minutes"),
+        Field("time_zone", "timezone", "Time zone of the start time"), Field("attendees", "str", "Attendees"), Field("decisions", "str", "Decisions"), Field("action_items", "str", "Action items"))),
     RegisterType("form_request", "Forms & service requests", "Service request", "Service requests", (
         Field("request_type", "str", "Request type", True), Field("requested_by", "str", "Requested by"))),
     RegisterType("vacancy", "Recruitment", "Vacancy", "Vacancies", (
@@ -223,6 +226,12 @@ def validate_data(register_type: str, data: dict) -> dict:
                 date.fromisoformat(value)
             except (TypeError, ValueError):
                 raise DataError(f"{f.name} must be a date (YYYY-MM-DD)") from None
+        elif f.kind == "time":
+            if not isinstance(value, str) or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", value):
+                raise DataError(f"{f.name} must be a time (HH:MM, 24-hour)")
+        elif f.kind == "timezone":
+            if not isinstance(value, str) or zone_or_none(value) is None:
+                raise DataError(f"{f.name} must be a known IANA time zone, for example Asia/Kolkata")
         elif f.kind == "enum":
             if value not in f.choices:
                 raise DataError(f"{f.name} must be one of: " + ", ".join(f.choices))
