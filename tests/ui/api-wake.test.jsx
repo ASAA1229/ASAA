@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../../src/App.jsx";
-import { isWakeFailure, resetApiWake, waitForApi, wakeSettings, WAKE_COOLDOWN_MS, WAKE_DELAYS_MS, WAKE_MAX_WAIT_MS } from "../../src/apiWake.js";
+import { isWakeFailure, prewarmApi, resetApiWake, waitForApi, wakeSettings, WAKE_COOLDOWN_MS, WAKE_DELAYS_MS, WAKE_MAX_WAIT_MS } from "../../src/apiWake.js";
 import { makeToken } from "./helpers.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -197,5 +197,19 @@ describe("signed-in identity is the account's, not a hard-coded persona", () => 
     await screen.findByText("API connected", {}, { timeout: 10000 });
     expect(localStorage.length).toBe(0);
     for (let i = 0; i < sessionStorage.length; i += 1) expect(sessionStorage.getItem(sessionStorage.key(i))).not.toMatch(/Asha|^ey/);
+  });
+});
+
+describe("early wake request", () => {
+  it("is a normal CORS request, because the API's same-origin resource policy blocks no-cors responses", () => {
+    const calls = [];
+    prewarmApi("https://api.example.test/", (url, options) => { calls.push([url, options]); return Promise.reject(new TypeError("asleep")); });
+    expect(calls).toEqual([["https://api.example.test/health", { cache: "no-store" }]]);
+  });
+
+  it("labels the sign-in fields for assistive technology", () => {
+    sleepyApi({ wakeAfter: 0 });
+    render(<App />);
+    for (const name of ["API endpoint", "Identity access token", "Find a module"]) expect(screen.getByRole("textbox", { name })).toBeTruthy();
   });
 });
