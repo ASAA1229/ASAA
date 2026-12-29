@@ -8,7 +8,7 @@ on:
       - "apps/ap-api/src/asaa_ap/observability.py"
       - ".github/workflows/monitoring-ci.yml"
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, new]
     paths:
       - "monitoring/**"
       - "apps/ap-api/src/asaa_ap/observability.py"
