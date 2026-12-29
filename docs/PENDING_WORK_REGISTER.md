@@ -4,6 +4,8 @@
 **Reporting window:** 2026-12-13 Asia/Kolkata  
 **Evidence head:** new / eaae659db2fff6f2f879dcfdff4c956a1672d815
 
+**Rows updated 2026-12-30:** ASAA-PW-06, ASAA-PW-08.
+
 **Rows updated 2026-12-29:** ASAA-PW-01, ASAA-PW-04, ASAA-PW-06, ASAA-PW-07, ASAA-PW-08, ASAA-PW-09. Other rows keep their 2026-12-14 to 2026-12-20 evidence.
 
 | ID | Priority | Area | Pending work | State | Evidence / acceptance required |
@@ -13,9 +15,9 @@
 | ASAA-PW-03 | High | Integration | Verify CONFIGURATION and CLOUD manifests, event contracts and status probes end-to-end. | PARTIALLY COMPLETE | PR #54 merged; consumer runtime acceptance still required. |
 | ASAA-PW-04 | High | Security | Review dependency and code-security alerts outside the CI audit. | NOT VERIFIED | CI dependency audits pass. Dependabot alerts and code scanning are off for this repository; the owner must enable them. |
 | ASAA-PW-05 | High | Operations | Define production monitoring, secrets, incident response, RPO/RTO and restore ownership. | PARTIALLY COMPLETE | CI backup/restore passes; production operating evidence absent. |
-| ASAA-PW-06 | High | Release | Prepare exact-candidate approval, rollback and deployment evidence. | PARTIALLY COMPLETE | Owner approved the promotion of `78be5c9f` to `main` on 2026-12-29; it is live. Rollback target is `f740ac81`. A production rollback drill has not been run. |
+| ASAA-PW-06 | High | Release | Prepare exact-candidate approval, rollback and deployment evidence. | PARTIALLY COMPLETE | Owner approved the promotion of `072e60ad` to `main` on 2026-12-30; it is live. Rollback target is `d78ffd40`. A production rollback drill has not been run. |
 | ASAA-PW-07 | Medium | Governance | Ensure promotion PRs carry owner authorization and required change-control sections; verify branch rules enforce the gate. | VERIFIED COMPLETE | Required status checks, including the change-control gate, are set on `new`, `dev` and `main` (GitHub API, 2026-12-29), so a pull request cannot normally merge until the gate passes. Force push and deletion are off. Repository admins can still bypass the checks, and no review is required. |
-| ASAA-PW-08 | High | CI / retention | Resolve the retention CLI test assertion mismatch and rerun API quality/PostgreSQL integration on `new`. | VERIFIED COMPLETE | API quality 52538929521 and PostgreSQL integration 52538929431 pass on `main` `78be5c9f`. |
+| ASAA-PW-08 | High | CI / retention | Resolve the retention CLI test assertion mismatch and rerun API quality/PostgreSQL integration on `new`. | VERIFIED COMPLETE | API quality 52601453947 and PostgreSQL integration 52601453886 pass on `main` `072e60ad`. |
 | ASAA-PW-09 | High | Vercel/API integration | Verify the deployed ASAA portal's Render API endpoint and production OIDC tenant. | PARTIALLY COMPLETE | The live portal reaches `asaa-api.onrender.com` and the signed-in calls succeed. The identity provider is still an Auth0 development tenant using shared Google keys. |
 
 ## Operating constraints
