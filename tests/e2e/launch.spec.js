@@ -47,8 +47,7 @@ test.describe("sign-in", () => {
     await signIn(page, "reader");
     await openNav(page, "AP");
     await expect(page.getByRole("button", { name: /Add supplier/ })).toHaveCount(0);
-    await openNav(page, "Compensation & payroll");
-    await expect(page.getByText(/payroll/i).first()).toBeVisible();
+    await expect(page.locator("nav").getByRole("button", { name: "Compensation & payroll" })).toHaveCount(0);
   });
 });
 
@@ -80,7 +79,7 @@ test.describe("launch workflows (live API)", () => {
     await page.getByLabel("Employment type").selectOption("Employee");
     await page.getByRole("button", { name: /Add employee/ }).click();
     await expect(page.getByRole("cell", { name: new RegExp(code) })).toBeVisible();
-    await expect(page.getByText("Asha Rao").first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: /Asha Rao/ }).first()).toBeVisible();
     await expectNoA11yViolations(page, "people directory");
   });
 
