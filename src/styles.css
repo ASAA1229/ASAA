@@ -147,3 +147,6 @@
 .planner-days{white-space:normal}
 .admin-detail-grid dt,.admin-detail-grid dd{overflow-wrap:anywhere}
 .admin-detail-grid dd{margin-left:0}
+.people-panel-heading .heading-action{margin-left:auto}.my-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:0}.my-details dt{color:var(--muted);font-size:12px;font-weight:600}.my-details dd{margin:4px 0 0;font-size:14px;overflow-wrap:anywhere}
+.people-form .form-note{width:100%;color:var(--muted)}.people-form .check-field{display:flex;align-items:center;gap:8px;font-size:13px}.people-form .check-field input{width:auto}
+.people-table td input{width:100%;min-width:130px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--background,transparent);color:var(--text);font-size:12px}.people-table td .btn+.btn{margin-left:6px}.people-notice>svg{flex:none}

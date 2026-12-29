@@ -72,11 +72,10 @@ test.describe("governed registers (live API)", () => {
     await expect(page.getByRole("alert")).toContainText(/unreachable states: Orphan/);
   });
 
-  test("a read-only session sees no create or review controls", async ({ page }) => {
+  test("a read-only session sees no register page and the API refuses the register", async ({ page, request }) => {
     await signIn(page, "reader");
-    await openNav(page, "Policies & procedures");
-    await expect(page.getByText("Access not granted")).toBeVisible();
-    await expect(page.getByRole("button", { name: /New policy/i })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("button", { name: "Policies & procedures" })).toHaveCount(0);
+    expect((await request.get(`${API}/api/v1/registers/policy`, { headers: { Authorization: `Bearer ${tokens().reader}` } })).status()).toBe(403);
   });
 
   test("document metadata and a record-keeping register (recruitment) can be created through the UI", async ({ page }) => {

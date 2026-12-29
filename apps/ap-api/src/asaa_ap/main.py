@@ -1,5 +1,6 @@
 import hmac
 import logging
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
@@ -22,7 +23,7 @@ from asaa_delivery.projects import router as projects_router
 from asaa_delivery.project_management import router as project_management_router
 from asaa_delivery.tasks import router as tasks_router
 from asaa_ap.config import get_settings
-from asaa_ap.database import engine
+from asaa_ap.database import SessionLocal, engine
 from asaa_ap.security import Principal, get_principal
 from asaa_ap.hardening import HardeningMiddleware, UnhandledErrorMiddleware
 from asaa_ap.observability import RequestContextMiddleware, configure_logging, metrics
@@ -48,6 +49,11 @@ from asaa_banking.api import router as banking_router
 from asaa_ledger.api import router as ledger_router
 from asaa_notifications.provider import InMemoryNotificationProvider, register_notification_provider
 from asaa_identity.bootstrap import register_configured_providers
+from asaa_identity import runner as identity_runner
+from asaa_identity.access import router as access_router
+from asaa_identity.email_domain import router as email_domain_router
+from asaa_identity.provider import resolve_provider
+from asaa_people.self_service import router as self_service_router
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -57,7 +63,18 @@ _production = settings.environment == "production"
 # Swagger sign-in: a public PKCE client (no secret) when the docs OIDC settings are present; otherwise the Authorize dialog takes a pasted bearer token.
 _docs_oauth = ({"clientId": settings.docs_oidc_client_id, "usePkceWithAuthorizationCodeGrant": True, "scopes": "openid"}
                if settings.docs_oidc_client_id and settings.docs_oidc_authorization_url and settings.docs_oidc_token_url and not _production else None)
-app = FastAPI(title=settings.app_name, version="0.4.0",
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    """The background identity run exists only when Auth0 is connected; the other providers use python -m asaa_identity.worker."""
+    stop = identity_runner.start(SessionLocal, resolve_provider("auth0")) if settings.identity_provider == "auth0" else None
+    yield
+    if stop:
+        stop()
+
+
+app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan,
               docs_url=None if _production else "/docs", redoc_url=None if _production else "/redoc",
               openapi_url=None if _production else "/openapi.json", swagger_ui_init_oauth=_docs_oauth)
 # Middleware runs outermost-last-added: RequestContext -> CORS -> Hardening -> UnhandledError -> routes. CORS wraps every reply the
@@ -98,6 +115,9 @@ app.include_router(authorization_router)
 app.include_router(authorization_scope_router)
 app.include_router(workforce_finance_router)
 app.include_router(identity_sync_router)
+app.include_router(access_router)
+app.include_router(email_domain_router)
+app.include_router(self_service_router)
 app.include_router(notifications_router)
 app.include_router(registers_router)
 app.include_router(reports_router)

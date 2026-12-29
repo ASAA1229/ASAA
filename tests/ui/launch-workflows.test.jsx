@@ -108,19 +108,20 @@ describe("authenticated session", () => {
 
   it("a session with a single read permission renders without crashing (regression: partial permissions)", async () => {
     const { container } = await signIn(["supplier:read"]);
-    expect(await screen.findByText("Receivables outstanding")).toBeInTheDocument();
+    expect(await screen.findByText("Supplier directory")).toBeInTheDocument();
+    expect(screen.queryByText("Receivables outstanding")).toBeNull(); // no receivables permission, so no figure of zero either
     expect(await axeViolations(container)).toEqual([]);
   });
 
   it("people directory explains missing access instead of listing employees", async () => {
-    const { calls } = await signIn(["supplier:read"]);
+    const { calls } = await signIn(["supplier:read", "hr:employee:write"]);
     await openSection("People directory");
     expect(await screen.findByText("Directory access not granted")).toBeInTheDocument();
     expect(calls.filter(c => c.path.includes("/hr/"))).toEqual([]);
   });
 
   it("payroll workspace makes no payroll API call without payroll permissions", async () => {
-    const { calls } = await signIn(ALL_READ);
+    const { calls } = await signIn([...ALL_READ, "payroll:compensation:write"]);
     await openSection("Compensation & payroll");
     await screen.findAllByText(/payroll/i);
     expect(calls.filter(c => c.path.includes("payroll"))).toEqual([]);
