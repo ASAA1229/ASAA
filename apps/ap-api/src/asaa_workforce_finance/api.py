@@ -92,6 +92,8 @@ def submit_timesheet(timesheet_id: str, payload: TimesheetReview, db: Db,
         raise HTTPException(status_code=409, detail="Only the owner can submit a Draft or Rejected timesheet")
     if row.version != payload.expected_version:
         raise HTTPException(status_code=409, detail={"code": "version_conflict", "current_version": row.version})
+    if row.status == "Rejected":  # a replacement for the same period may have been created since the rejection
+        check_timesheet_rules(db, principal.organization_id, principal.subject, row.period_start, row.period_end, [], exclude_id=row.id)
     row.status, row.review_reason, row.reviewed_at, row.reviewed_by = "Submitted", payload.reason, None, None
     audit(db, principal, "timesheet.submitted", "timesheet", row.id, {"version": row.version}, x_correlation_id)
     db.commit()
