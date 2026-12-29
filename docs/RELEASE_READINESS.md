@@ -4,6 +4,10 @@
 **Evidence branch/head:** new / eaae659db2fff6f2f879dcfdff4c956a1672d815  
 **Overall assessment:** **NO-GO — automated validation is strong, but production and owner-acceptance gates remain open.**
 
+## Update — 2026-12-29
+
+**Not a full GO:** signed-in workflows and business acceptance are open. Version `78be5c9f` was promoted to `main` with owner approval. It is live. Automated tests: 1,138 passed, 0 failed, 29 skipped. What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-29). Where the gate table below differs, this update is newer.
+
 | Gate | State | Evidence |
 |---|---|---|
 | Scope and requirements | PARTIALLY COMPLETE | Five epics are registered; complete acceptance mapping and scope freeze remain open. |
