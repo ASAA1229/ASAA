@@ -2,7 +2,9 @@
 // each one and tests/ui/workspace-inventory.test.js keeps the two in sync.
 export const MODULE_GROUPS = [
   { group: "Workspace", items: [
-    { name: "Overview", description: "Executive view across organization, delivery, people and finance.", capabilities: ["Company-wide KPIs and operating health", "Pending decisions, approvals and exceptions", "Portfolio, workforce and financial snapshots"], workflows: ["Review priorities", "Open a functional workspace", "Track unresolved items"], backend: "dashboard" }
+    { name: "Overview", description: "Executive view across organization, delivery, people and finance.", capabilities: ["Company-wide KPIs and operating health", "Pending decisions, approvals and exceptions", "Portfolio, workforce and financial snapshots"], workflows: ["Review priorities", "Open a functional workspace", "Track unresolved items"], backend: "dashboard" },
+    { name: "My work", description: "Your own details, leave and everyday pages.", capabilities: ["Own employee record", "Own leave requests and balances", "Links to attendance, timesheets and expenses"], workflows: ["Request leave", "Follow the decision", "Open an everyday page"], backend: "hr" },
+    { name: "My team", description: "The people who report to you and what waits for your decision.", capabilities: ["Direct reports", "Team leave, timesheets and expenses", "Earlier decisions"], workflows: ["Review a request", "Approve or reject it", "Check who reports to you"], backend: "hr" }
   ]},
   { group: "Governance & Organization", items: [
     { name: "Organization & entities", description: "Manage organization profile, legal entities, business units and establishment lifecycle.", capabilities: ["Organization profile and legal-entity register", "Business units, divisions and departments", "Locations, effective dates and establishment gates"], workflows: ["Propose organization change", "Review and approve entity activation", "Maintain organization history"] },
@@ -22,6 +24,7 @@ export const MODULE_GROUPS = [
     { name: "Audit trail", description: "Review append-only evidence of actors, actions, outcomes and record changes.", capabilities: ["Actor, timestamp and action history", "Target, organization scope and correlation reference", "Evidence export subject to permissions"], workflows: ["Search audit events", "Inspect a record history", "Export an authorized evidence set"] }
   ]},
   { group: "People & Workforce", items: [
+    { name: "Logins & roles", description: "Give employees a sign-in and a role, and follow invitations.", capabilities: ["Access requests and owner approval", "Automatic invitations and removal for leavers", "Company e-mail addresses (paused until a domain is owned)"], workflows: ["Request a login", "Approve the role", "Follow the invitation"], backend: "hr" },
     { name: "People directory", description: "Manage employee and authorized collaborator profiles and organization placement.", capabilities: ["Employee and collaborator directory", "Employment and team relationships", "Restricted profile and document references"], workflows: ["Create a person record", "Update placement", "Review employment history"], backend: "hr" },
     { name: "Recruitment", description: "Manage vacancies, candidates, interviews, evaluations and offer approvals.", capabilities: ["Vacancy and hiring plan", "Candidate pipeline and interview schedule", "Evaluation and offer approval records"], workflows: ["Open a vacancy", "Evaluate a candidate", "Approve and issue an offer"] },
     { name: "Onboarding", description: "Coordinate versioned onboarding templates, assignments, tasks and evidence.", capabilities: ["Versioned onboarding templates", "Task ownership, due dates and assignments", "Documents, equipment and access-request checklist"], workflows: ["Create an onboarding plan", "Assign tasks", "Track completion"], backend: "onboarding" },
@@ -100,6 +103,9 @@ export const MODULE_GROUPS = [
 
 // Workspaces rendered by a real, API-wired component (not the generic preview). Keep in sync with inventory.json.
 export const WIRED_WORKSPACES = [
+  "My work",
+  "My team",
+  "Logins & roles",
   "Contracts & renewals",
   "Backup & recovery",
   "Accounting & reconciliation",

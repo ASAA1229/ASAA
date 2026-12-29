@@ -59,6 +59,18 @@ On `main` as `072e60ad`. Tested with a local copy in a real browser (all 73 page
 - Calendar & meetings has a call planner, and meeting records store a start time, length and zone.
 - Links in organization invitation e-mails now complete sign-in to the right organization.
 
+### Pages by role, logins for new employees and company e-mail, not released
+
+Implemented and tested with a local copy in a real browser (each role opens every page of its menu at 1280 and 375 px, and one run from hiring to a manager's leave decision). The Auth0 part is tested against a fake Auth0 only; it has not been connected to the real one.
+
+- The menu, the overview and the quick actions show only what the signed-in role includes. This is presentation: the API still checks every request. The preview without sign-in still shows everything.
+- Seven roles, defined in `asaa_identity/access_roles.py`: Employee, Manager, HR, Receivables, Payables, Finance, Approver. The roles of the same name in Auth0 have to be created or updated from that list.
+- My work: own details, leave requests and balances. My team: direct reports (from the employment record) with leave, timesheet and expense decisions. HR permissions for leave cover everyone, so employees and managers have separate ones.
+- Logins & roles: HR asks for a login while adding an employee. The Employee role needs no approval; every other role and every role change needs the owner. Nobody decides about their own access, and the Owner role cannot be given out.
+- With Auth0 connected, invitations, role changes and the removal of leavers happen by themselves. **Off until the settings in `.env.example` are set**; until then approved requests wait.
+- Company e-mail addresses (`first.last@company-domain`): **paused**. The owner enters the domain and turns it on under Logins & roles. ASAA makes the address, not the mailbox.
+- Migration `0037` adds two tables.
+
 ### Implemented, testing pending
 
 - Creating, approving and changing records while signed in to the live site.
