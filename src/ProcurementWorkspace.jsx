@@ -1,24 +1,21 @@
 import { useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
 import { Check, ChevronDown, ChevronUp, ClipboardList, Plus, Send, ShieldCheck, X } from "lucide-react";
+import { plusDays, today } from "./timeZones.js";
 
 const emptyLine = () => ({ description: "", quantity: "1", unit_of_measure: "each", estimated_unit_cost: "" });
-const dateAfterWeek = () => {
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
-  return date.toISOString().slice(0, 10);
-};
+const dateAfterWeek = () => plusDays(7);
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", {
   style: "currency", currency, maximumFractionDigits: 2
 }).format(Number(value || 0));
 
-export default function ProcurementWorkspace({ requests = [], suppliers = [], api, claims = {}, onChanged, showSuppliers = false, createRequest = 0 }) {
+export default function ProcurementWorkspace({ requests = [], suppliers = [], api, claims = {}, onChanged, showSuppliers = false }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const canCreate = permissions.includes("procurement:request:write");
   const canSubmit = permissions.includes("procurement:request:submit");
   const canReview = permissions.includes("procurement:request:review") && permissions.includes("procurement:request:read:all");
   const [creating, setCreating] = useState(false);
-  useCreateRequest(createRequest, true, () => setCreating(true));
+  useCreateRequest({ purchase: () => setCreating(true) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,11 +89,11 @@ export default function ProcurementWorkspace({ requests = [], suppliers = [], ap
       </div>
       {error && <div className="notice procurement-notice">{error}</div>}
       {notice && <div className="procurement-success"><Check size={15}/>{notice}</div>}
-      {creating && <form className="procurement-form" onSubmit={create}>
+      {creating && <form className="procurement-form" aria-label="New purchase request" onSubmit={create}>
         <div className="procurement-form-heading"><div><h3>New purchase request</h3><p>Creation saves a Draft. Submission is a separate action.</p></div><button type="button" className="icon-btn" onClick={() => setCreating(false)} aria-label="Close form"><X size={17}/></button></div>
         <div className="procurement-fields">
           <label>Request title<input required minLength="3" maxLength="200" value={form.title} onChange={e => setField("title", e.target.value)} /></label>
-          <label>Needed by<input required type="date" min={new Date().toISOString().slice(0, 10)} value={form.needed_by} onChange={e => setField("needed_by", e.target.value)} /></label>
+          <label>Needed by<input required type="date" min={today()} value={form.needed_by} onChange={e => setField("needed_by", e.target.value)} /></label>
           <label>Currency<input required maxLength="3" minLength="3" value={form.currency} onChange={e => setField("currency", e.target.value.toUpperCase())} /></label>
           <label>Cost centre (optional)<input maxLength="120" value={form.cost_center} onChange={e => setField("cost_center", e.target.value)} /></label>
           <label>Project reference (optional)<input maxLength="160" value={form.project_reference} onChange={e => setField("project_reference", e.target.value)} /></label>

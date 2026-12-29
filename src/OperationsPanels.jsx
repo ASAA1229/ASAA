@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, RefreshCw, X } from "lucide-react";
 import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
+import { plusDays, today } from "./timeZones.js";
+import { useCreateRequest } from "./useCreateRequest.js";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
-const today = () => new Date().toISOString().slice(0, 10);
-const plusDays = days => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const cell = value => (value === null || value === undefined || value === "" ? "-" : String(value));
 
 function useList(api, path, enabled, version) {
@@ -105,6 +105,7 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
   const requests = useOptions(api, "/api/v1/ap/purchase-requests?status=Approved", connected && permissions.includes("procurement:request:read") && permissions.includes("ap:po:write"), requestsVersion);
   const orders = useOptions(api, "/api/v1/ap/purchase-orders", connected && permissions.includes("ap:po:read"), pos.rows);
   const [order, setOrder] = useState(null);
+  useCreateRequest({ "purchase-order": () => setOrder(blankOrder()) });
   const setLine = (index, key, value) => setOrder(o => ({ ...o, lines: o.lines.map((line, i) => (i === index ? { ...line, [key]: value } : line)) }));
   const chooseRequest = id => setOrder(o => {
     const request = requests?.find(r => r.id === id);
@@ -159,7 +160,7 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
         ["Issue", "ap:po:issue", r => r.status === "Approved", r => run(() => post(`/api/v1/ap/purchase-orders/${r.id}/issue`), "Purchase order issued.", reloadAll)],
         ["Cancel", "ap:po:write", r => ["Draft", "Approved", "Issued"].includes(r.status) && !r.lines?.some(l => Number(l.received_quantity) > 0), r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ap/purchase-orders/${r.id}/cancel`, { reason: reason.trim() }); }, "Purchase order cancelled.", reloadAll)]]} />}
     {permissions.includes("ap:receipt:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Record goods received</h2><p>Receipts against an issued purchase order feed invoice matching. One line per submission.</p></div></div>
-      <form className="form-grid" onSubmit={record}>
+      <form className="form-grid" aria-label="Record goods received" onSubmit={record}>
         <Field label="Purchase order"><RecordSelect rows={orders?.filter(o => o.status === "Issued")} text={orderName} value={receipt.purchase_order_id} onChange={value => setReceipt(r => ({ ...r, purchase_order_id: value, po_line_id: "" }))} empty="No issued orders yet" /></Field>
         <Field label="Order line"><RecordSelect rows={orders && (orders.find(o => o.id === receipt.purchase_order_id)?.lines || [])} text={l => `${l.description} (${l.received_quantity} of ${l.quantity} ${l.unit_of_measure} received)`} value={receipt.po_line_id} onChange={value => setReceipt(r => ({ ...r, po_line_id: value }))} empty="Choose an order first" /></Field>
         <Field label="Quantity received"><input required inputMode="decimal" value={receipt.quantity} onChange={e => setReceipt(r => ({ ...r, quantity: e.target.value }))} /></Field>
@@ -169,7 +170,7 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
     {permissions.includes("ap:receipt:read") && <RecordTable title="Goods receipts" description="Recorded deliveries against purchase orders." list={receipts} permissions={permissions} busy={busy}
       columns={[["Purchase order", r => nameOf(orders, r.purchase_order_id, o => o.po_number)], ["Received", r => r.received_date], ["Reference", r => r.reference], ["Lines", r => r.lines?.length]]} />}
     {permissions.includes("ap:invoice:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Capture supplier invoice</h2><p>Record the supplier invoice. It is then matched against the purchase order and received goods.</p></div></div>
-      <form className="form-grid" onSubmit={capture}>
+      <form className="form-grid" aria-label="Capture supplier invoice" onSubmit={capture}>
         <Field label="Supplier"><RecordSelect rows={suppliers?.filter(s => !["Draft", "Archived"].includes(s.status))} text={supplierName} value={form.supplier_id} onChange={value => setForm(f => ({ ...f, supplier_id: value, purchase_order_id: "" }))} empty="No verified suppliers yet" /></Field>
         <Field label="Purchase order (optional)"><RecordSelect rows={orders?.filter(o => o.supplier_id === form.supplier_id && !["Rejected", "Cancelled"].includes(o.status))} text={orderName} value={form.purchase_order_id} onChange={value => setForm(f => ({ ...f, purchase_order_id: value, currency: orders?.find(o => o.id === value)?.currency || f.currency }))} required={false} empty="No orders for this supplier" /></Field>
         <Field label="Invoice number"><input required value={form.invoice_number} onChange={set("invoice_number")} /></Field>
@@ -228,7 +229,7 @@ export function ReceivablesControlsPanel({ api, claims, connected, version, onCh
       actions={[["Void", "ar:invoice:void", r => r.status === "Issued", r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ar/invoices/${r.id}/void`, { reason: reason.trim() }); }, "Invoice voided.", async () => { await issued.reload(); await onChanged?.(); })]]} />}
     {canRead && <>
       {permissions.includes("ar:credit:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Credit note</h2><p>Reduces the outstanding balance of an issued invoice once approved by someone other than the maker.</p></div></div>
-        <form className="form-grid" onSubmit={create}>
+        <form className="form-grid" aria-label="Credit note" onSubmit={create}>
           <Field label="Invoice"><RecordSelect rows={invoices?.filter(isOpen)} text={invoiceText(customers)} value={form.invoice_id} onChange={value => setForm(f => ({ ...f, invoice_id: value }))} empty="No open invoices yet" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} /></Field>
@@ -273,14 +274,14 @@ export function ReceivablesAdjustmentsPanel({ api, claims, connected, version, o
   if (!on("ar:debit:read") && !on("ar:refund:read") && !on("ar:dispute:read") && !on("ar:receipt:allocate")) return null;
   return <div className="admin-workspace"><Messages error={error} notice={notice} /><ReasonField value={reason} onChange={setReason} label="Reason or note for the next decision" />
     {on("ar:receipt:allocate") && <section className="panel list-panel"><div className="list-heading"><div><h2>Allocate unapplied receipt</h2><p>Applies part of the unapplied amount of a recorded receipt to an open invoice of the same customer and currency.</p></div></div>
-      <form className="form-grid" onSubmit={e => { e.preventDefault(); run(() => post(`/api/v1/ar/receipts/${encodeURIComponent(alloc.receipt_id.trim())}/allocations`, { invoice_id: alloc.invoice_id.trim(), amount: alloc.amount }), "Receipt allocated.", async () => { setAlloc({ receipt_id: "", invoice_id: "", amount: "" }); await onChanged?.(); }); }}>
+      <form className="form-grid" aria-label="Allocate receipt" onSubmit={e => { e.preventDefault(); run(() => post(`/api/v1/ar/receipts/${encodeURIComponent(alloc.receipt_id.trim())}/allocations`, { invoice_id: alloc.invoice_id.trim(), amount: alloc.amount }), "Receipt allocated.", async () => { setAlloc({ receipt_id: "", invoice_id: "", amount: "" }); await onChanged?.(); }); }}>
         <Field label="Receipt"><RecordSelect rows={unapplied} text={receiptText(customers)} value={alloc.receipt_id} onChange={value => setAlloc(f => ({ ...f, receipt_id: value }))} empty="No unapplied receipts" /></Field>
         <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => isOpen(i) && (!allocReceipt || (i.customer_id === allocReceipt.customer_id && i.currency === allocReceipt.currency)))} text={invoiceText(customers)} value={alloc.invoice_id} onChange={value => setAlloc(f => ({ ...f, invoice_id: value }))} empty="No open invoices" /></Field>
         <Field label="Amount"><input required inputMode="decimal" value={alloc.amount} onChange={e => setAlloc(f => ({ ...f, amount: e.target.value }))} /></Field>
         <button className="btn btn-primary" disabled={busy}>Allocate</button></form></section>}
     {on("ar:debit:read") && <>
       {on("ar:debit:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Debit note</h2><p>Adds a charge to an issued invoice once approved by someone other than the maker.</p></div></div>
-        <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/debit-notes", debit, "Debit note submitted for independent approval.", () => setDebit({ invoice_id: "", amount: "", reason: "" }), debits)}>
+        <form className="form-grid" aria-label="Debit note" onSubmit={e => submit(e, "/api/v1/ar/debit-notes", debit, "Debit note submitted for independent approval.", () => setDebit({ invoice_id: "", amount: "", reason: "" }), debits)}>
           <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => !["Draft", "Void"].includes(i.status))} text={invoiceText(customers)} value={debit.invoice_id} onChange={value => setDebit(f => ({ ...f, invoice_id: value }))} empty="No issued invoices yet" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={debit.amount} onChange={e => setDebit(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={debit.reason} onChange={e => setDebit(f => ({ ...f, reason: e.target.value }))} /></Field>
@@ -291,7 +292,7 @@ export function ReceivablesAdjustmentsPanel({ api, claims, connected, version, o
           ["Reject", "ar:debit:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/debit-notes/${r.id}/review`, { decision: "reject", reason: needReason() }), "Decision recorded.", async () => { await debits.reload(); await onChanged?.(); })]]} /></>}
     {on("ar:refund:read") && <>
       {on("ar:refund:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Refund</h2><p>Returns the unapplied part of a recorded receipt. Approval and payout recording are separate people; ASAA does not initiate the payment.</p></div></div>
-        <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/refunds", refund, "Refund requested for independent approval.", () => setRefund({ receipt_id: "", amount: "", reason: "" }), refunds)}>
+        <form className="form-grid" aria-label="Refund" onSubmit={e => submit(e, "/api/v1/ar/refunds", refund, "Refund requested for independent approval.", () => setRefund({ receipt_id: "", amount: "", reason: "" }), refunds)}>
           <Field label="Receipt"><RecordSelect rows={unapplied} text={receiptText(customers)} value={refund.receipt_id} onChange={value => setRefund(f => ({ ...f, receipt_id: value }))} empty="No unapplied receipts" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={refund.amount} onChange={e => setRefund(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={refund.reason} onChange={e => setRefund(f => ({ ...f, reason: e.target.value }))} /></Field>
@@ -304,7 +305,7 @@ export function ReceivablesAdjustmentsPanel({ api, claims, connected, version, o
           ["Record payout", "ar:refund:record", r => r.status === "Approved", r => run(() => { if (!paymentRef.trim()) throw new Error("Enter the payment reference first."); return post(`/api/v1/ar/refunds/${r.id}/record-payment`, { payment_reference: paymentRef.trim() }); }, "Payout recorded.", async () => { await refunds.reload(); await onChanged?.(); })]]} /></>}
     {on("ar:dispute:read") && <>
       {on("ar:dispute:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Dispute</h2><p>Records a customer dispute of an invoice. Resolving it never changes a balance; issue a credit note to correct one.</p></div></div>
-        <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/disputes", dispute, "Dispute recorded.", () => setDispute({ invoice_id: "", disputed_amount: "", reason: "" }), disputes)}>
+        <form className="form-grid" aria-label="Dispute" onSubmit={e => submit(e, "/api/v1/ar/disputes", dispute, "Dispute recorded.", () => setDispute({ invoice_id: "", disputed_amount: "", reason: "" }), disputes)}>
           <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => !["Draft", "Void"].includes(i.status))} text={invoiceText(customers)} value={dispute.invoice_id} onChange={value => setDispute(f => ({ ...f, invoice_id: value }))} empty="No issued invoices yet" /></Field>
           <Field label="Disputed amount"><input required inputMode="decimal" value={dispute.disputed_amount} onChange={e => setDispute(f => ({ ...f, disputed_amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={dispute.reason} onChange={e => setDispute(f => ({ ...f, reason: e.target.value }))} /></Field>
@@ -393,7 +394,7 @@ export function AttendancePanel({ api, claims, connected }) {
           : <div className="table-wrap"><table><thead><tr><th>Employee</th><th>Worked (min)</th><th>Rostered days</th><th>Days without attendance</th><th>Open records</th><th>Overtime pending (min)</th><th>Overtime approved (min)</th></tr></thead>
             <tbody>{summary.data.employees.map(e => <tr key={e.employee_id}><td>{person(e)}</td><td>{e.worked_minutes}</td><td>{e.rostered_days}</td><td>{e.days_without_attendance}</td><td>{e.open_records}</td><td>{e.overtime_pending_minutes}</td><td>{e.overtime_approved_minutes}</td></tr>)}</tbody></table></div>}</>}</section>}
     {permissions.includes("attendance:correction:request") && <section className="panel list-panel"><div className="list-heading"><div><h2>Request a correction</h2><p>Missed or wrong clock times need an independent reviewer.</p></div></div>
-      <form className="form-grid" onSubmit={requestCorrection}>
+      <form className="form-grid" aria-label="Request a correction" onSubmit={requestCorrection}>
         <Field label="Work date"><input required type="date" value={correction.work_date} onChange={e => setCorrection(c => ({ ...c, work_date: e.target.value }))} /></Field>
         <Field label="Clock in"><input required type="time" value={correction.clock_in} onChange={e => setCorrection(c => ({ ...c, clock_in: e.target.value }))} /></Field>
         <Field label="Clock out"><input required type="time" value={correction.clock_out} onChange={e => setCorrection(c => ({ ...c, clock_out: e.target.value }))} /></Field>
@@ -414,7 +415,7 @@ export function AttendancePanel({ api, claims, connected }) {
     {permissions.includes("attendance:shift:read") && <RecordTable title="Shifts" description="Shift definitions used by the roster." list={shifts} permissions={permissions} busy={busy}
       columns={[["Code", r => r.code], ["Name", r => r.name], ["Start", r => r.start_time], ["End", r => r.end_time], ["Break (min)", r => r.break_minutes], ["Arrangement", r => r.work_arrangement], ["Status", r => r.status]]} />}
     {permissions.includes("attendance:roster:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Assign a shift</h2><p>One shift per employee per day. Refused for approved leave and non-optional holidays.</p></div></div>
-      <form className="form-grid" onSubmit={assignRoster}>
+      <form className="form-grid" aria-label="Assign a shift" onSubmit={assignRoster}>
         <Field label="Employee"><RecordSelect rows={employees} text={employeeName} value={assign.employee_id} onChange={value => setAssign(a => ({ ...a, employee_id: value }))} empty="No employees yet" /></Field>
         <Field label="Shift"><RecordSelect rows={permissions.includes("attendance:shift:read") && !shifts.error && shifts.rows} text={s => s.name || s.code || s.id} value={assign.shift_id} onChange={value => setAssign(a => ({ ...a, shift_id: value }))} empty="No shifts yet" /></Field>
         <Field label="Work date"><input required type="date" value={assign.work_date} onChange={e => setAssign(a => ({ ...a, work_date: e.target.value }))} /></Field>
@@ -423,7 +424,7 @@ export function AttendancePanel({ api, claims, connected }) {
       columns={[["Date", r => r.work_date], ["Employee", person], ["Shift", r => nameOf(shifts.rows, r.shift_id, s => s.name || s.code || s.id)]]}
       actions={[["Remove", "attendance:roster:write", () => true, r => run(() => api(`/api/v1/attendance/roster/${r.id}`, { method: "DELETE" }), "Assignment removed.", roster.reload)]]} />}
     {permissions.includes("attendance:holiday:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Add a holiday</h2><p>Non-optional holidays block roster assignments.</p></div></div>
-      <form className="form-grid" onSubmit={addHoliday}>
+      <form className="form-grid" aria-label="Add a holiday" onSubmit={addHoliday}>
         <Field label="Date"><input required type="date" value={holiday.holiday_date} onChange={e => setHoliday(h => ({ ...h, holiday_date: e.target.value }))} /></Field>
         <Field label="Name"><input required minLength={2} value={holiday.name} onChange={e => setHoliday(h => ({ ...h, name: e.target.value }))} /></Field>
         <Field label="Optional holiday"><input type="checkbox" checked={holiday.optional} onChange={e => setHoliday(h => ({ ...h, optional: e.target.checked }))} /></Field>
@@ -435,6 +436,8 @@ export function AttendancePanel({ api, claims, connected }) {
 }
 
 /* ------------------------------------------------------------------ Service delivery */
+const BLANK_SERVICE = { code: "", name: "", description: "", service_tier: "" };
+const BLANK_ENGAGEMENT = { code: "", title: "", customer_id: "", service_id: "", sow_reference: "", start_date: today(), end_date: "", currency: "", budget_amount: "" };
 export function DeliveryPanel({ api, claims, connected, view = "engagements" }) {
   const permissions = permissionsOf(claims);
   const { error, notice, busy, run } = useActions();
@@ -447,10 +450,37 @@ export function DeliveryPanel({ api, claims, connected, view = "engagements" }) 
   const post = (p, body) => api(p, { method: "POST", body: body ? JSON.stringify(body) : undefined });
   const needText = fn => row => run(() => { if (text.trim().length < 3) throw new Error("Enter the evidence, reason or reference first."); return fn(row); }, "Saved.", async () => { await list.reload(); if (detail) setDetail(await api(`/api/v1/delivery/engagements/${detail.id}`)); });
   const open = row => run(async () => setDetail(await api(`/api/v1/delivery/engagements/${row.id}`)), "Engagement loaded.");
+  const [service, setService] = useState(BLANK_SERVICE);
+  const [engagement, setEngagement] = useState(BLANK_ENGAGEMENT);
+  const mayEngage = connected && view === "engagements" && permissions.includes("delivery:engagement:write");
+  const customers = useOptions(api, "/api/v1/ar/customers", mayEngage && permissions.includes("ar:customer:read"));
+  const services = useOptions(api, "/api/v1/delivery/services", mayEngage && permissions.includes("delivery:service:read"));
+  const filled = values => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim() || null]));
+  const createService = event => { event.preventDefault(); run(() => post("/api/v1/delivery/services", filled(service)), "Service saved as Draft. Someone else approves it.", async () => { setService(BLANK_SERVICE); await list.reload(); }); };
+  const createEngagement = event => { event.preventDefault(); run(() => post("/api/v1/delivery/engagements", filled(engagement)), "Client engagement saved as Draft.", async () => { setEngagement(BLANK_ENGAGEMENT); await list.reload(); }); };
   const createOrder = event => { event.preventDefault(); run(() => post("/api/v1/delivery/work-orders", order), "Work order created.", async () => { setOrder({ title: "", priority: "Normal" }); await list.reload(); }); };
   if (!connected || !permissions.includes(readPerm)) return null;
   return <div className="admin-workspace"><Messages error={error} notice={notice} />
     <Field label="Evidence, reason or client acceptance reference for the next action"><input value={text} onChange={e => setText(e.target.value)} /></Field>
+    {view === "services" && permissions.includes("delivery:service:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>New service</h2><p>Saved as Draft. It can be used in engagements after someone else approves it.</p></div></div>
+      <form className="form-grid" aria-label="New service" onSubmit={createService}>
+        <Field label="Code"><input required maxLength={60} value={service.code} onChange={e => setService(s => ({ ...s, code: e.target.value }))} /></Field>
+        <Field label="Name"><input required minLength={2} maxLength={160} value={service.name} onChange={e => setService(s => ({ ...s, name: e.target.value }))} /></Field>
+        <Field label="Tier (optional)"><input maxLength={60} value={service.service_tier} onChange={e => setService(s => ({ ...s, service_tier: e.target.value }))} /></Field>
+        <Field label="Description (optional)"><input value={service.description} onChange={e => setService(s => ({ ...s, description: e.target.value }))} /></Field>
+        <button className="btn btn-primary" disabled={busy}>Create service</button></form></section>}
+    {mayEngage && <section className="panel list-panel"><div className="list-heading"><div><h2>New client engagement</h2><p>Agreed work for an active customer. Projects are created under an engagement.</p></div></div>
+      <form className="form-grid" aria-label="New client engagement" onSubmit={createEngagement}>
+        <Field label="Code"><input required maxLength={60} value={engagement.code} onChange={e => setEngagement(s => ({ ...s, code: e.target.value }))} /></Field>
+        <Field label="Title"><input required minLength={3} maxLength={200} value={engagement.title} onChange={e => setEngagement(s => ({ ...s, title: e.target.value }))} /></Field>
+        <Field label="Customer"><RecordSelect rows={customers?.filter(c => c.status === "Active")} text={c => c.legal_name || c.id} value={engagement.customer_id} onChange={value => setEngagement(s => ({ ...s, customer_id: value }))} empty="No active customers yet" /></Field>
+        <Field label="Service (optional)"><RecordSelect rows={services?.filter(x => x.status === "Active")} text={x => `${x.name} (${x.code})`} value={engagement.service_id} onChange={value => setEngagement(s => ({ ...s, service_id: value }))} required={false} empty="No approved services yet" /></Field>
+        <Field label="Statement of work reference (optional)"><input maxLength={160} value={engagement.sow_reference} onChange={e => setEngagement(s => ({ ...s, sow_reference: e.target.value }))} /></Field>
+        <Field label="Start date"><input required type="date" value={engagement.start_date} onChange={e => setEngagement(s => ({ ...s, start_date: e.target.value }))} /></Field>
+        <Field label="End date (optional)"><input type="date" min={engagement.start_date} value={engagement.end_date} onChange={e => setEngagement(s => ({ ...s, end_date: e.target.value }))} /></Field>
+        <Field label="Currency (optional)"><input pattern="[A-Za-z]{3}" maxLength={3} value={engagement.currency} onChange={e => setEngagement(s => ({ ...s, currency: e.target.value }))} /></Field>
+        <Field label="Budget (optional)"><input inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={engagement.budget_amount} onChange={e => setEngagement(s => ({ ...s, budget_amount: e.target.value }))} /></Field>
+        <button className="btn btn-primary" disabled={busy}>Create engagement</button></form></section>}
     {view === "services" && <RecordTable title="Service catalogue" description="Services are approved by someone other than their maker before they can be used in engagements." list={list} permissions={permissions} busy={busy}
       columns={[["Code", r => r.code], ["Name", r => r.name], ["Tier", r => r.service_tier], ["Status", r => r.status]]}
       actions={[["Approve", "delivery:service:approve", r => r.status === "Draft", needText(r => post(`/api/v1/delivery/services/${r.id}/review`, { decision: "approve", reason: text.trim() }))],
@@ -469,7 +499,7 @@ export function DeliveryPanel({ api, claims, connected, view = "engagements" }) 
               <button className="btn btn-quiet" disabled={busy} onClick={() => needText(r => post(`/api/v1/delivery/milestones/${r.id}/acceptance`, { decision: "reject", client_acceptance_reference: text.trim() }))(m)}>Record rejection</button></>}
             {permissions.includes("delivery:milestone:bill") && m.status === "Accepted" && m.billable_amount && !m.invoice_id && <button className="btn btn-quiet" disabled={busy} onClick={() => needText(r => post(`/api/v1/delivery/milestones/${r.id}/link-invoice`, { invoice_id: text.trim() }))(m)}>Link invoice (id above)</button>}</td></tr>)}</tbody></table></div></section>}</>}
     {view === "workorders" && <>{permissions.includes("delivery:workorder:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>New work order</h2><p>Created Open, assigned to an active employee, executed, then verified by someone other than the person who completed it.</p></div></div>
-      <form className="form-grid" onSubmit={createOrder}><Field label="Title"><input required minLength={3} value={order.title} onChange={e => setOrder(o => ({ ...o, title: e.target.value }))} /></Field>
+      <form className="form-grid" aria-label="New work order" onSubmit={createOrder}><Field label="Title"><input required minLength={3} value={order.title} onChange={e => setOrder(o => ({ ...o, title: e.target.value }))} /></Field>
         <Field label="Priority"><select value={order.priority} onChange={e => setOrder(o => ({ ...o, priority: e.target.value }))}>{["Low", "Normal", "High", "Urgent"].map(p => <option key={p}>{p}</option>)}</select></Field>
         <button className="btn btn-primary" disabled={busy}>Create work order</button></form></section>}
       <RecordTable title="Work orders" description="Queue of operational work orders." list={list} permissions={permissions} busy={busy}

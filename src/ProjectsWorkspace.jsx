@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, RefreshCw } from "lucide-react";
 import { RecordSelect, useOptions } from "./RecordSelect.jsx";
 import { ProjectDetail, TaskDetail } from "./ProjectDetail.jsx";
+import { plusDays, today } from "./timeZones.js";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
-const today = () => new Date().toISOString().slice(0, 10);
-const plusDays = days => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const cell = value => (value === null || value === undefined || value === "" ? "-" : String(value));
 const post = (api, path, body, method = "POST") => api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 

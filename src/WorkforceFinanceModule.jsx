@@ -7,12 +7,13 @@ import { linkTo, navigate } from "./router.js";
 import SupplierWorkspace from "./SupplierWorkspace.jsx";
 import { ExpensePolicyPanel } from "./OperationsPanels.jsx";
 import { ReportsWorkspace } from "./PlatformWorkspaces.jsx";
+import { today } from "./timeZones.js";
+import { WF_BASE } from "./workforceFinancePath.js";
 
-export const WF_BASE = "/workforce-finance";
+export { WF_BASE };
 const WF = "/api/v1/workforce-finance";
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 const when = value => (value ? new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
-const today = () => new Date().toISOString().slice(0, 10);
 const statusClass = status => `status status-${(status || "unknown").toLowerCase().replaceAll(" ", "-")}`;
 const FILTERS = { all: null, draft: "Draft", pending: "Submitted", approved: "Approved", rejected: "Rejected", reimbursed: "Reimbursement Recorded" };
 const ACTION_LABELS = {
@@ -194,7 +195,7 @@ function ClaimForm({ api }) {
       navigate(`${WF_BASE}/claims/${created.id}`);
     } catch (e) { setError(e.message || "The claim could not be saved."); setBusy(false); }
   };
-  return <form className="panel workforce-form" onSubmit={save}>
+  return <form className="panel workforce-form" aria-label="New expense claim" onSubmit={save}>
     <div className="workforce-form-head"><div><h3>New expense claim</h3><p>Saved as Draft. Submitting it for review is a separate step on the claim page.</p></div></div>
     <ClaimFields form={form} setForm={setForm} withCurrency/>
     {error && <div className="form-error" role="alert">{error}</div>}
