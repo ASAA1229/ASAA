@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, RefreshCw } from "lucide-react";
+import { RecordSelect, useOptions } from "./RecordSelect.jsx";
 import { ProjectDetail, TaskDetail } from "./ProjectDetail.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
@@ -25,6 +26,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const engagements = useOptions(api, "/api/v1/delivery/engagements", connected && permissions.includes("delivery:engagement:read"));
   const [selected, setSelected] = useState("");
   const [detailProject, setDetailProject] = useState("");
   const [detailTask, setDetailTask] = useState("");
@@ -96,7 +98,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
       {permissions.includes("delivery:project:write") && <form className="form-grid" onSubmit={createProject} aria-label="Create project">
         <Field label="Project code"><input required value={project.code} onChange={set(setProject, "code")} /></Field>
         <Field label="Project name"><input required minLength={3} value={project.name} onChange={set(setProject, "name")} /></Field>
-        <Field label="Engagement id"><input required value={project.engagement_id} onChange={set(setProject, "engagement_id")} /></Field>
+        <Field label="Client engagement"><RecordSelect rows={engagements} text={row => row.name || row.title || row.code || row.id} value={project.engagement_id} onChange={value => setProject(p => ({ ...p, engagement_id: value }))} empty="Create a client engagement first" /></Field>
         <Field label="Priority"><select value={project.priority} onChange={set(setProject, "priority")}>{["Low", "Medium", "High", "Critical"].map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Due date"><input type="date" value={project.due_date} onChange={set(setProject, "due_date")} /></Field>
         <button className="btn btn-primary" disabled={busy}>Create project</button></form>}
