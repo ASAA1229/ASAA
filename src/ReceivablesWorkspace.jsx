@@ -1,19 +1,18 @@
 import { useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
 import { ArrowDownLeft, Check, FileText, Plus, Receipt, Send, Wallet, X } from "lucide-react";
+import { plusDays, today } from "./timeZones.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
-const plusDays = days => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 const blankLine = () => ({ description: "", quantity: "1", unit_price: "", tax_amount: "0.00" });
 
-export default function ReceivablesWorkspace({ customers = [], invoices = [], receipts = [], api, claims = {}, onChanged, onAddCustomer, createRequest = 0 }) {
+export default function ReceivablesWorkspace({ customers = [], invoices = [], receipts = [], api, claims = {}, onChanged, onAddCustomer }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const canInvoice = permissions.includes("ar:invoice:write");
   const canIssue = permissions.includes("ar:invoice:issue");
   const canReceipt = permissions.includes("ar:receipt:write");
   const [mode, setMode] = useState("");
-  useCreateRequest(createRequest, true, () => setMode("invoice"));
+  useCreateRequest({ invoice: () => setMode("invoice"), receipt: () => setMode("receipt") });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -91,7 +90,7 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
         {canReceipt && <button className="btn btn-quiet" onClick={() => { setMode("receipt"); setError(""); }}><Plus size={14}/>Record receipt</button>}
       </div></div>
       {error && <div className="notice">{error}</div>}{notice && <div className="receivable-success"><Check size={15}/>{notice}</div>}
-      {mode === "invoice" && <form className="receivable-form" onSubmit={createInvoice}>
+      {mode === "invoice" && <form className="receivable-form" aria-label="New invoice" onSubmit={createInvoice}>
         <div className="receivable-form-head"><div><h3>Create invoice draft</h3><p>Amounts and totals are calculated and validated by the API.</p></div><button type="button" className="icon-btn" aria-label="Close form" onClick={closeMode}><X size={16}/></button></div>
         <div className="receivable-fields">
           <label>Customer<select required value={invoiceForm.customer_id} onChange={e => changeInvoice("customer_id", e.target.value)}><option value="">Select an active customer</option>{activeCustomers.map(row => <option key={row.id} value={row.id}>{row.legal_name}</option>)}</select></label>
@@ -113,7 +112,7 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
         <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={closeMode}>Cancel</button><button className="btn btn-primary" disabled={busy || !activeCustomers.length}>{busy ? "Saving…" : "Save draft"}</button></div>
         {!activeCustomers.length && <small className="field-help">Create an active customer before creating an invoice.</small>}
       </form>}
-      {mode === "receipt" && <form className="receivable-form" onSubmit={createReceipt}>
+      {mode === "receipt" && <form className="receivable-form" aria-label="Record receipt" onSubmit={createReceipt}>
         <div className="receivable-form-head"><div><h3>Record receipt</h3><p>Receipt recording does not initiate a payment or bank transfer.</p></div><button type="button" className="icon-btn" aria-label="Close form" onClick={closeMode}><X size={16}/></button></div>
         <div className="receivable-fields">
           <label>Customer<select required value={receiptForm.customer_id} onChange={e => setReceiptForm(current => ({ ...current, customer_id: e.target.value, allocations: [] }))}><option value="">Select customer</option>{activeCustomers.map(row => <option key={row.id} value={row.id}>{row.legal_name}</option>)}</select></label>

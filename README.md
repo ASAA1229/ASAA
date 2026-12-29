@@ -9,7 +9,7 @@ Status and release evidence live in [`docs/`](docs/). The architecture and capab
 | Path | Contents |
 |---|---|
 | `src/` | Portal: `App.jsx`, the workspace components (`*Workspace.jsx`, `OperationsPanels.jsx`, `PlatformWorkspaces.jsx`), OIDC sign-in (`src/identity/`), workspace registry and `src/workspaces/inventory.json` (73 workspaces: 39 `functional`, 34 `partial`) |
-| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0035`), pytest suite (`tests/`), operational scripts (`scripts/`) |
+| `apps/ap-api/` | API: `src/asaa_*` domain packages, Alembic migrations (`migrations/versions/0001`–`0036`), pytest suite (`tests/`), operational scripts (`scripts/`) |
 | `tests/` | Portal tests: `web/` (node --test), `ui/` (Vitest + Testing Library), `e2e/` (Playwright + axe) |
 | `contracts/ecosystem/v1/` | Ecosystem registry and JSON schemas (service manifest, event envelope) shared with sibling repositories |
 | `deploy/` | Deployment rehearsal (`docker-compose.yml`, `rehearsal.sh`) and the Windows local-production stack (`local-prod/`) |

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { today } from "./timeZones.js";
+import { useCreateRequest } from "./useCreateRequest.js";
 
 // General ledger panel over /api/v1/gl: chart of accounts, periods, journals (maker-checker posting, reversal) and trial balance.
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
-const today = () => new Date().toISOString().slice(0, 10);
 const blankLine = () => ({ account_id: "", debit: "", credit: "" });
+const blankEntry = () => ({ entry_date: today(), currency: "INR", description: "", lines: [blankLine(), blankLine()] });
 const sum = (lines, key) => lines.reduce((total, line) => total + Math.round(Number(line[key] || 0) * 100), 0) / 100;
 
 function useList(api, path, enabled) {
@@ -34,6 +36,7 @@ export default function LedgerPanel({ api, claims, connected }) {
   const [account, setAccount] = useState({ code: "", name: "", account_type: "asset" });
   const [period, setPeriod] = useState({ code: "", start_date: today(), end_date: today() });
   const [entry, setEntry] = useState(null);
+  useCreateRequest({ journal: () => setEntry(blankEntry()) });
 
   if (!connected) return null;
   if (!["gl:account:read", "gl:journal:read", "gl:report:read"].some(can)) {
@@ -65,7 +68,7 @@ export default function LedgerPanel({ api, claims, connected }) {
       <div className="list-heading"><div><h2>Chart of accounts</h2><p>Accounts are entered by the organization; nothing is seeded.</p></div>
         <button className="btn btn-quiet" onClick={accounts.reload} disabled={accounts.loading}><RefreshCw size={14}/>Refresh</button></div>
       {accounts.error && <div className="notice" role="alert">{accounts.error}</div>}
-      {can("gl:account:write") && <form className="workforce-fields" onSubmit={e => { e.preventDefault(); run(async () => { await post("/api/v1/gl/accounts", account); setAccount({ code: "", name: "", account_type: account.account_type }); }, "Account created.", accounts); }}>
+      {can("gl:account:write") && <form className="workforce-fields" aria-label="Add account" onSubmit={e => { e.preventDefault(); run(async () => { await post("/api/v1/gl/accounts", account); setAccount({ code: "", name: "", account_type: account.account_type }); }, "Account created.", accounts); }}>
         <label>Code<input required value={account.code} onChange={e => setAccount({ ...account, code: e.target.value })}/></label>
         <label>Name<input required value={account.name} onChange={e => setAccount({ ...account, name: e.target.value })}/></label>
         <label>Type<select value={account.account_type} onChange={e => setAccount({ ...account, account_type: e.target.value })}>
@@ -79,7 +82,7 @@ export default function LedgerPanel({ api, claims, connected }) {
 
     {can("gl:period:read") && <section className="panel list-panel" aria-label="Accounting periods">
       <div className="list-heading"><div><h2>Accounting periods</h2><p>Posting needs an Open period; a period with Draft journals cannot close.</p></div></div>
-      {can("gl:period:write") && <form className="workforce-fields" onSubmit={e => { e.preventDefault(); run(() => post("/api/v1/gl/periods", period), "Period created.", periods); }}>
+      {can("gl:period:write") && <form className="workforce-fields" aria-label="Add period" onSubmit={e => { e.preventDefault(); run(() => post("/api/v1/gl/periods", period), "Period created.", periods); }}>
         <label>Code<input required value={period.code} onChange={e => setPeriod({ ...period, code: e.target.value })}/></label>
         <label>Start<input required type="date" value={period.start_date} onChange={e => setPeriod({ ...period, start_date: e.target.value })}/></label>
         <label>End<input required type="date" value={period.end_date} onChange={e => setPeriod({ ...period, end_date: e.target.value })}/></label>
@@ -93,7 +96,7 @@ export default function LedgerPanel({ api, claims, connected }) {
 
     {can("gl:journal:read") && <section className="panel list-panel" aria-label="Journals">
       <div className="list-heading"><div><h2>Journals</h2><p>Balanced double-entry journals. The maker cannot post; a Posted journal is undone only by a reversal.</p></div>
-        {can("gl:journal:write") && <button className="btn btn-primary" onClick={() => setEntry(entry ? null : { entry_date: today(), currency: "INR", description: "", lines: [blankLine(), blankLine()] })}>
+        {can("gl:journal:write") && <button className="btn btn-primary" onClick={() => setEntry(entry ? null : blankEntry())}>
           {entry ? <><X size={14}/>Close form</> : <><Plus size={14}/>New journal</>}</button>}</div>
       {journals.error && <div className="notice" role="alert">{journals.error}</div>}
       {entry && <form className="workforce-form" onSubmit={saveJournal} aria-label="New journal">

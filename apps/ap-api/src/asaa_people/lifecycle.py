@@ -2,13 +2,15 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
+from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
+from asaa_ap.zones import TimeZoneName
 from asaa_people.models import Employee, EmploymentRecord
 
 router = APIRouter(prefix="/api/v1/hr", tags=["Human Resources"])
@@ -23,6 +25,13 @@ class EmployeeProfilePatch(BaseModel):
     preferred_name: str | None = Field(default=None, max_length=120)
     work_email: str | None = Field(default=None, max_length=320)
     work_phone: str | None = Field(default=None, max_length=64)
+    time_zone: TimeZoneName | None = None
+
+    @field_validator("employee_code")
+    @classmethod
+    def blank_code_is_no_code(cls, value):
+        """Codes are unique, so an empty one must be stored as "none" or the second person without a code is refused."""
+        return (value or "").strip() or None
 
     @model_validator(mode="after")
     def require_change(self):
@@ -114,7 +123,7 @@ def change_employee_lifecycle(
         })
     employee = get_employee(db, employee_id, principal.organization_id)
     previous_status = employee.status
-    if payload.effective_from > date.today():
+    if payload.effective_from > business_today(db, principal.organization_id):
         raise HTTPException(status_code=422, detail={
             "code": "future_lifecycle_transition_not_supported",
             "message": "Future-dated lifecycle transitions require a scheduling service that is not yet enabled.",

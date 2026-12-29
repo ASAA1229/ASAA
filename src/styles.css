@@ -139,3 +139,11 @@
 @media(max-width:700px){.form-grid{align-items:stretch}.form-grid .field{flex-basis:100%}.list-panel>.form-grid{margin:12px}}
 .list-panel>.field-help{display:block;padding:10px 20px 16px}
 .list-tools>label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.list-tools>label select{padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+
+/* "Create new" groups and the meeting planner */
+.quick-section+.quick-section{margin-top:20px}
+.quick-section h3{font:700 11px Manrope;color:#9aa5b8;margin:0 0 9px}
+.planner-out td{color:#8e98a8}
+.planner-days{white-space:normal}
+.admin-detail-grid dt,.admin-detail-grid dd{overflow-wrap:anywhere}
+.admin-detail-grid dd{margin-left:0}

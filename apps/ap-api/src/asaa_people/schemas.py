@@ -2,6 +2,8 @@ from datetime import date
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from asaa_ap.zones import TimeZoneName
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -16,6 +18,13 @@ class EmployeeCreate(StrictModel):
     work_phone: str | None = Field(default=None, max_length=64)
     employment_type: str = Field(min_length=1, max_length=40)
     hire_date: date | None = None
+    time_zone: TimeZoneName | None = None
+
+    @field_validator("employee_code")
+    @classmethod
+    def blank_code_is_no_code(cls, value):
+        """Codes are unique, so an empty one must be stored as "none" or the second person without a code is refused."""
+        return (value or "").strip() or None
 
 
 class EmploymentRecordCreate(StrictModel):
