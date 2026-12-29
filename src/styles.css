@@ -128,3 +128,14 @@
 .workforce-module a.supplier-row{text-decoration:none}.workforce-module .workforce-record-copy a,.workforce-module .workforce-summary a,.workforce-module .field-help a{color:inherit}
 .workforce-module .module-record-list{list-style:none;padding:0;margin:0}.workforce-module .module-record-list>li{display:flex;align-items:center;gap:10px;padding:12px 2px;border-top:1px solid #2b3341;color:#cbd2dd;font-size:10px}
 .workforce-module .module-record-list>li>span{flex:1}.workforce-module ol.workflow-steps{list-style:none;padding:0}.workforce-module ol.workflow-steps>li{padding:10px 0;border-bottom:1px solid #2b3341}
+
+/* Shared inline forms (AP/AR controls, attendance, projects, platform) */
+.form-grid{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px;margin:14px 0;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft,var(--background))}
+.list-panel>.form-grid{margin:14px 20px 20px}
+.field{display:grid;gap:6px;max-width:520px;margin:14px 0;color:var(--muted);font-size:12px;font-weight:600}
+.form-grid .field{flex:1 1 170px;min-width:150px;max-width:none;margin:0}
+.field input:not([type=checkbox]),.field select,.field textarea{width:100%;min-width:0;min-height:42px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
+.form-grid-line,.form-grid-actions{display:flex;align-items:end;flex-wrap:wrap;gap:12px;flex:1 1 100%}
+@media(max-width:700px){.form-grid{align-items:stretch}.form-grid .field{flex-basis:100%}.list-panel>.form-grid{margin:12px}}
+.list-panel>.field-help{display:block;padding:10px 20px 16px}
+.list-tools>label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.list-tools>label select{padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}

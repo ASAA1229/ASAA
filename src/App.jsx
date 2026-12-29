@@ -15,6 +15,7 @@ import { clearSsoSession, completeSsoSignIn, getSsoProfile, isSsoConfigured, sho
 import { isWakeFailure, prewarmApi, resetApiWake, waitForApi } from "./apiWake.js";
 import WorkforceFinanceModule, { WF_BASE } from "./WorkforceFinanceModule.jsx";
 import { navigate, useLocation } from "./router.js";
+import { describeError } from "./apiErrors.js";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -56,6 +57,28 @@ const MODULE_ICONS = {
   "AI intelligence": Gauge, "Automation & agents": Activity, "Settings": Settings2
 };
 const NAV = MODULE_GROUPS.map(group => ({ group: group.group, items: group.items.map(item => [item.name, MODULE_ICONS[item.name] || LayoutDashboard]) }));
+// "Create new" choices: [key, label, icon, hint, permission, page that holds the form]. Without a page the form opens in the dialog.
+const CREATE_OPTIONS = [
+  ["employee", "Employee", Users, "Add a person and their job role", "hr:employee:write", "People directory"],
+  ["vacancy", "Job vacancy", BriefcaseBusiness, "Open a role for recruitment", "register:vacancy:write", "Recruitment"],
+  ["department", "Department or team", Building2, "Add an organization unit", "organization:structure:write", "Departments & teams"],
+  ["leave", "Leave request", FileText, "Request time off for an employee", "hr:leave:request", "Leave management"],
+  ["access-role", "Access role", ShieldCheck, "Define what a job may access", "authorization:role:write", "Identity & access"],
+  ["expense", "Expense claim", Receipt, "Create a new expense claim", "expense:claim:write"],
+  ["customer", "Customer", Users, "Create a new customer", "ar:customer:write"],
+  ["invoice", "Customer invoice", FileText, "Bill a customer", "ar:invoice:write", "AR \u00b7 Receivables"],
+  ["supplier", "Supplier", Building2, "Create a new supplier", "supplier:write"],
+  ["purchase", "Purchase request", ClipboardList, "Buy from a supplier", "procurement:request:write", "AP \u00b7 Payables"]
+];
+function createOptions(section, claims) {
+  const granted = Array.isArray(claims?.permissions) ? claims.permissions : [];
+  const group = MODULE_INFO[section]?.group;
+  // Choices that belong to the current area come first.
+  const near = target => (target === section ? 0 : target && MODULE_INFO[target]?.group === group ? 1 : 2);
+  return CREATE_OPTIONS.filter(([, , , , permission]) => granted.includes(permission))
+    .map(([key, label, Icon, hint, , target]) => ({ key, label, Icon, hint, target }))
+    .sort((a, b) => near(a.target) - near(b.target));
+}
 const MODULE_INFO = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.items.map(item => [item.name, { ...item, group: group.group }])));
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
@@ -147,7 +170,7 @@ function App() {
         setToken(""); setTokenInput(""); setConnected(false);
         setData(EMPTY_DATA);
       }
-      const failure = new Error(typeof body.detail === "string" ? body.detail : body.detail ? JSON.stringify(body.detail) : `Request failed (${response.status})`);
+      const failure = new Error(describeError(body.detail, response.status));
       failure.status = response.status;
       throw failure;
     }
@@ -221,6 +244,11 @@ function App() {
     return { outstanding, payables, submittedTime, pendingExpenses };
   }, [data]);
 
+  const [createIn, setCreateIn] = useState({ section: "", request: 0 });
+  const createRequest = createIn.section === section ? createIn.request : 0;
+  // Leaving the page ends the request, so returning later does not reopen the form.
+  useEffect(() => setCreateIn(current => (current.section === section ? current : { ...current, section: "" })), [section]);
+  const openCreateIn = target => { setModal(""); setSection(target); setCreateIn(current => ({ section: target, request: current.request + 1 })); };
   const createRecord = async (kind, payload) => {
     const routes = { expense: "/api/v1/workforce-finance/expenses", customer: "/api/v1/ar/customers", supplier: "/api/v1/ap/suppliers" };
     await api(routes[kind], { method: "POST", body: JSON.stringify(payload) });
@@ -256,11 +284,11 @@ function App() {
           {waking > 0 && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> Free hosting pauses when idle, so the first load can take up to a minute. Check {waking}.</span></div>}
           {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={() => { resetApiWake(apiBase); refresh(); }} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
           {section === "Overview" && (token ? <Overview data={data} stats={stats} loading={loading} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
-          {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
-          {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
-          {section === "AP · Payables" && token && <PayablesPanel api={api} claims={claims} connected={!!token}/>}
-          {section === "AR · Receivables" && token && <ReceivablesControlsPanel api={api} claims={claims} connected={!!token}/>}
-          {section === "AR · Receivables" && token && <ReceivablesAdjustmentsPanel api={api} claims={claims} connected={!!token}/>}
+          {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")} createRequest={createRequest}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
+          {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh} createRequest={createRequest}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
+          {section === "AP · Payables" && token && <PayablesPanel api={api} claims={claims} connected={!!token} suppliersVersion={data.suppliers} requestsVersion={data.purchaseRequests}/>}
+          {section === "AR · Receivables" && token && <ReceivablesControlsPanel api={api} claims={claims} connected={!!token} version={data} onChanged={refresh}/>}
+          {section === "AR · Receivables" && token && <ReceivablesAdjustmentsPanel api={api} claims={claims} connected={!!token} version={data} onChanged={refresh}/>}
           {section === "Attendance & shifts" && token && <AttendancePanel api={api} claims={claims} connected={!!token}/>}
           {section === "Portfolio & projects" && token && <ProjectsPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Client delivery" && token && <DeliveryPanel view="engagements" api={api} claims={claims} connected={!!token}/>}
@@ -269,11 +297,11 @@ function App() {
           {section === "Procurement" && (token ? <ProcurementWorkspace requests={data.purchaseRequests} api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "Timesheets" && (token ? <WorkforceFinanceWorkspace kind="timesheet" records={data.timesheets} api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "Expenses" && (token ? <WorkforceFinanceModule api={api} claims={claims} location={location}/> : <ModuleWorkspace name="Expenses" connected={false} setSection={setSection}/>)}
-          {["People directory","Employment lifecycle","Onboarding","Offboarding","Leave management","Employee assets"].includes(section) && <PeopleWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
+          {["People directory","Employment lifecycle","Onboarding","Offboarding","Leave management","Employee assets"].includes(section) && <PeopleWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh} createRequest={createRequest}/>}
           {section === "Budgets & forecasting" && <ReportsWorkspace name="Budget versus actuals" only={["budget_variance"]} api={api} connected={!!token}/>}
           {section === "Leave management" && <LeavePolicyPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Compensation & payroll" && <PayrollWorkspace api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
-                    {["Organization & entities","Departments & teams","Master data","Identity & access","Access reviews"].includes(section) && <AdministrationWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
+                    {["Organization & entities","Departments & teams","Master data","Identity & access","Access reviews"].includes(section) && <AdministrationWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh} createRequest={createRequest}/>}
           {section === "Identity & access" && <IdentitySyncPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Reports & dashboards" && <><ReportsWorkspace api={api} connected={!!token}/><OperationalReportsPanel api={api} claims={claims} connected={!!token}/><AnalyticsPanel api={api} claims={claims} connected={!!token}/></>}
           {section === "Financial reporting" && <ReportsWorkspace name="Financial reporting" only={["receivables", "customers", "receipts", "suppliers", "procurement", "expenses"]} api={api} connected={!!token}/>}
@@ -285,7 +313,7 @@ function App() {
           {section === "Audit trail" && <AuditTrailWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Notifications & reminders" && <NotificationsWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Governance" && <GovernanceWorkspace api={api} claims={claims} connected={!!token}/>}
-          {REGISTER_WORKSPACES[section] && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
+          {REGISTER_WORKSPACES[section] && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} createRequest={createRequest} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Integrations & connectors" && <><EcosystemStatusPanel api={api} claims={claims} connected={!!token}/><IntegrationEventsPanel api={api} claims={claims} connected={!!token}/></>}
           {section === "Settings" && <SettingsPanel apiBase={apiBase} organizationId={organizationId} account={token ? (displayEmail || displayName) : ""} openConnection={() => setModal("connection")}/>}
           {!ROUTED_WORKSPACES.includes(section) && <ModuleWorkspace name={section} connected={!!token} setSection={setSection} claims={claims}/>}
@@ -296,7 +324,7 @@ function App() {
 
     {modal && <Modal title={modal === "connection" ? "API connection" : modal === "expense" ? "New expense claim" : modal === "customer" ? "Add customer" : modal === "supplier" ? "Add supplier" : "Create a record"} onClose={() => setModal("")}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
-       modal === "quick" ? <div className="quick-grid">{[["expense","Expense claim",Receipt],["customer","Customer",Users],["supplier","Supplier",Building2]].map(([key,label,Icon]) => <button className="quick-option" key={key} onClick={() => setModal(key)}><Icon size={20}/><b>{label}</b><span>Create a new {label.toLowerCase()}</span></button>)}</div> :
+       modal === "quick" ? <div className="quick-grid">{createOptions(section, claims).map(({ key, label, Icon, hint, target }) => <button className="quick-option" key={key} onClick={() => (target ? openCreateIn(target) : setModal(key))}><Icon size={20}/><b>{label}</b><span>{hint}</span></button>)}</div> :
        <RecordForm kind={modal} onCancel={() => setModal("")} onSave={createRecord}/>}
     </Modal>}
     {toast && <div className="toast" role="status" aria-live="polite"><Check size={16}/>{toast}</div>}
