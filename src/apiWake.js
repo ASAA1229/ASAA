@@ -104,7 +104,7 @@ export function waitForApi(base, {
 /** Fire-and-forget request that starts a sleeping server early (for example while the user is on the sign-in page). */
 export function prewarmApi(base, fetchImpl = (...args) => globalThis.fetch(...args)) {
   try {
-    const result = fetchImpl(`${keyOf(base)}/health`, { mode: "no-cors", cache: "no-store" });
+    const result = fetchImpl(`${keyOf(base)}/health`, { cache: "no-store" });
     if (result && typeof result.catch === "function") result.catch(() => {});
   } catch { /* best effort only */ }
 }

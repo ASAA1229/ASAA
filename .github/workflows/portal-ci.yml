@@ -16,7 +16,7 @@ on:
       - "eslint.config.js"
       - ".github/workflows/portal-ci.yml"
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, new]
     paths:
       - "src/**"
       - "public/**"
