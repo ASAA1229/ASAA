@@ -5,6 +5,49 @@
 **Working branch:** new  
 **Code evidence head before this documentation update:** eaae659db2fff6f2f879dcfdff4c956a1672d815
 
+## Testing status — 2026-12-29
+
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+
+| Measure | Result |
+|---|---|
+| Version on `main` | `78be5c9f` |
+| Live on | API on Render, web on Vercel |
+| Automated tests | 1,138 passed, 0 failed, 29 skipped |
+| Coverage | API 90%, web 50% of statements |
+| CI | API quality 52538929521, PostgreSQL 52538929431, Web 52538929447, Monitoring 52538929478: all passed |
+| Features | 41 implemented with passing tests, 37 partly built, 4 built but awaiting live verification, 40 not built (122 rows) |
+
+### Finalised
+
+On `main`, covered by checks, and confirmed working where it runs.
+
+- Single sign-on through the `asaa1229` Auth0 organization: the owner signed in at 15:58 UTC and `/api/v1/me` answered 200.
+- Reading suppliers, purchase requests, customers, invoices, receipts, expenses and timesheets with the ASAA Owner role: all seven answered 200.
+- Public pages, health and readiness on the live site.
+
+### Implemented and tested
+
+On `main` with passing automated tests. Not yet confirmed by use on the live system.
+
+- Attendance corrections can no longer create overlapping work records (409).
+- A rejected timesheet can no longer be resubmitted over another for the same period (409).
+- The 41 Implemented rows in the capability register, including the general ledger.
+- Load and spike runs of the API.
+
+### Implemented, testing pending
+
+- Creating, approving and changing records while signed in to the live site.
+- HR, payroll, supplier, receivables and reconciliation acceptance by the business owner.
+- An endurance (long-duration) load run.
+- The rows marked Needs Verification in the capability register.
+- Code scanning and Dependabot alerts: both are off, an owner setting.
+- A rollback drill in production.
+
+### Not implemented or not complete
+
+- 40 benchmark capabilities, mostly manufacturing, payroll and finance rows, and the unfinished parts of 37 more.
+
 ## Progress
 
 **Current evidence-based progress: 55.0%** across five registered epics.
