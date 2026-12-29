@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -396,6 +396,16 @@ def request_correction(payload: CorrectionIn, db: Db, principal: Annotated[Princ
     return dump_correction(row)
 
 
+def overlapping_record(db: Session, correction: AttendanceCorrection) -> str | None:
+    """Another record of the same employee that shares time with the correction. Counting both would pay the same minutes twice."""
+    start, end = (aware(v).astimezone(timezone.utc) for v in (correction.requested_clock_in, correction.requested_clock_out))
+    stmt = select(AttendanceRecord.id).where(AttendanceRecord.organization_id == correction.organization_id, AttendanceRecord.employee_id == correction.employee_id,
+                                             AttendanceRecord.clock_in < end, or_(AttendanceRecord.clock_out.is_(None), AttendanceRecord.clock_out > start))
+    if correction.record_id:
+        stmt = stmt.where(AttendanceRecord.id != correction.record_id)
+    return db.scalar(stmt.limit(1))
+
+
 @router.get("/corrections")
 def list_corrections(db: Db, principal: Annotated[Principal, Depends(require_permission("attendance:correction:read"))], status: str | None = None,
                      limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
@@ -416,12 +426,15 @@ def review_correction(correction_id: str, payload: ReviewIn, db: Db, principal: 
         raise HTTPException(status_code=403, detail="Requesters cannot review their own correction")
     if row.status != "Pending":
         raise HTTPException(status_code=409, detail={"code": "correction_not_pending"})
+    if payload.decision == "approve" and (other := overlapping_record(db, row)):
+        raise HTTPException(status_code=409, detail={"code": "overlaps_existing_record", "record_id": other,
+                                                     "message": "This time is already covered by another attendance record; reject this correction and request one for that record"})
     row.status = "Approved" if payload.decision == "approve" else "Rejected"
     row.reviewed_by, row.reviewed_at, row.review_reason = principal.subject, now(), payload.reason
     if payload.decision == "approve":
         record = db.get(AttendanceRecord, row.record_id) if row.record_id else None
         if record:
-            record.clock_in, record.clock_out, record.source = row.requested_clock_in, row.requested_clock_out, "correction"
+            record.work_date, record.clock_in, record.clock_out, record.source = row.work_date, row.requested_clock_in, row.requested_clock_out, "correction"
         else:
             record = AttendanceRecord(organization_id=row.organization_id, employee_id=row.employee_id, work_date=row.work_date, clock_in=row.requested_clock_in,
                                       clock_out=row.requested_clock_out, source="correction")

@@ -1,5 +1,4 @@
 """Payload screening: credential-looking keys (after Unicode normalisation) and values, depth and numbers."""
-import uuid
 
 import pytest
 
@@ -44,7 +43,7 @@ def test_credential_shaped_values_are_detected(value, kind):
 
 
 @pytest.mark.parametrize("value", ["generation completed", "https://example.com/path?x=1", "sha 4419b255057349d371cfbabfe8c606b74d9fdd11",
-                                   str(uuid.uuid4()), "Bearer", "sk-short", "mailto:someone@example.invalid"])
+                                   "4f1c2a9e-7b3d-4e58-9a60-1d2c3b4a5f60", "Bearer", "sk-short", "mailto:someone@example.invalid"])
 def test_ordinary_values_are_not_flagged(value):
     assert screening.screen({"note": value, "list": [value]}) == []
 
