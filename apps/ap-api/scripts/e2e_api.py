@@ -32,6 +32,7 @@ READER_PERMISSIONS = ["supplier:read"]
 CLAIMANT_PERMISSIONS = ["expense:claim:read", "expense:claim:write", "expense:claim:submit"]
 APPROVER_PERMISSIONS = ["expense:claim:read", "expense:claim:read:all", "expense:claim:review", "ar:customer:read", "ar:customer:write",
                         "ar:customer:status", "supplier:read"]
+from asaa_identity.access_roles import ACCESS_ROLES, OWNER_ONLY  # noqa: E402
 from asaa_registers.catalog import TYPES as _REGISTER_CATALOG  # noqa: E402
 
 REGISTER_TYPES = list(_REGISTER_CATALOG)
@@ -62,7 +63,10 @@ def main() -> int:
     args.token_file.write_text(json.dumps({"admin": token("e2e-admin", ADMIN_PERMISSIONS), "reader": token("e2e-reader", READER_PERMISSIONS),
                                            "reviewer": token("e2e-reviewer", REVIEWER_PERMISSIONS),
                                            "claimant": token("e2e-claimant", CLAIMANT_PERMISSIONS),
-                                           "approver": token("e2e-approver", APPROVER_PERMISSIONS)}))
+                                           "approver": token("e2e-approver", APPROVER_PERMISSIONS),
+                                           # The roles people are really given, one token each, and an owner for the approvals.
+                                           **{f"role-{key}": token(f"role-{key}", sorted(role.permissions)) for key, role in ACCESS_ROLES.items()},
+                                           "role-owner": token("role-owner", sorted(ACCESS_ROLES["hr"].permissions | OWNER_ONLY | {"identity:link:write", "identity:sync:read"}))}))
 
     tmp = tempfile.mkdtemp(prefix="asaa-e2e-")
     # Ambient identity settings (for example a developer's ASAA_AP_JWT_JWKS_URL) would take precedence over the generated key.

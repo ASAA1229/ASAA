@@ -12,6 +12,8 @@ const GROUP_OF = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.items.m
  * that offer it. `form` is the form's accessible name; `focus` is a selector used instead; `dialog` opens it in a dialog; `path` is its own address.
  */
 const FORMS = [
+  { key: "my-leave", label: "Leave for myself", hint: "Request time off", needs: ["hr:self:read", "hr:leave:self"], on: ["My work"], form: "Request leave" },
+  { key: "login", label: "Login for an employee", hint: "Invite a person and choose their role", needs: ["identity:access:read", "identity:access:request"], on: ["Logins & roles"], also: ["Onboarding"], form: "Give a login" },
   { key: "employee", label: "Employee", hint: "Add a person and their job role", needs: ["hr:employee:write"], on: ["People directory"], form: "Add employee" },
   { key: "employee-document", label: "Employee document", hint: "Register a document for an employee", needs: ["hr:document:write", "hr:document:read", "hr:employee:read"], on: ["People directory"], focus: PICK_EMPLOYEE },
   { key: "employment-record", label: "Role or department change", hint: "Give an employee a new role, manager or department", needs: ["hr:employment:write", "hr:employee:read"], on: ["Employment lifecycle"], focus: PICK_EMPLOYEE },

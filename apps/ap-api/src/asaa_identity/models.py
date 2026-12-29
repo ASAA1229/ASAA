@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from asaa_ap.database import Base
@@ -67,3 +67,43 @@ class IdentitySyncJob(Base):
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class AccessRequest(Base):
+    """Sign-in access for one employee: who asked, who approved, and how far the invitation got.
+    Pending Approval -> Approved -> Invited -> Active -> Removing -> Removed. Also Rejected, Cancelled, Expired, Failed and Replaced (a newer role took over)."""
+    __tablename__ = "identity_access_requests"
+    __table_args__ = (
+        Index("ix_identity_access_org_status", "organization_id", "status"),
+        Index("ix_identity_access_org_employee", "organization_id", "employee_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    employee_id: Mapped[str] = mapped_column(ForeignKey("hr_employees.id"), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    role_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300))  # what a person has to do or know next
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(String(128))
+    review_reason: Mapped[str | None] = mapped_column(String(500))
+    invitation_id: Mapped[str | None] = mapped_column(String(128))
+    invitation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    subject: Mapped[str | None] = mapped_column(String(128))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": version}
+
+
+class EmailDomainSettings(Base):
+    """The company e-mail domain. Off until the organization owns a domain and turns it on."""
+    __tablename__ = "organization_email_settings"
+    organization_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    domain: Mapped[str | None] = mapped_column(String(253))
+    address_format: Mapped[str] = mapped_column(String(24), nullable=False, default="first.last")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)

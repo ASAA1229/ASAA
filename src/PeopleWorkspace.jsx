@@ -3,6 +3,7 @@ import { RecordSelect, employeeName, useOptions } from "./RecordSelect.jsx";
 import { Users, UserPlus, CalendarDays, ClipboardList, ShieldCheck, RefreshCw, CheckCircle2, AlertCircle, Laptop, LogOut } from "lucide-react";
 import { clockIn, today, zoneForPlace } from "./timeZones.js";
 import ZoneSelect from "./ZoneSelect.jsx";
+import { suggestRole } from "./accessRoles.js";
 
 const localTime = zone => { try { return clockIn(zone, new Date()).time; } catch { return "—"; } };
 const unitName = row => row.name + " (" + row.unit_code + ")";
@@ -31,6 +32,16 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
   const permissionKey = permissions.slice().sort().join("|");
 
   const units = useOptions(api, "/api/v1/administration/units?status=Active", connected && ["People directory", "Employment lifecycle"].includes(name) && can("organization:structure:read"));
+
+  const canGiveLogin = can("identity:access:read") && can("identity:access:request");
+  const [access, setAccess] = useState({ roles: [], automation: false, domain: null });
+  useEffect(() => {
+    if (!connected || name !== "People directory" || !canGiveLogin) return undefined;
+    let live = true;
+    // Without this list the employee can still be added; only the login choice is left out.
+    Promise.all([apiRef.current("/api/v1/access/roles"), apiRef.current("/api/v1/access/email-domain")]).then(([catalogue, domain]) => { if (live) setAccess({ ...catalogue, domain }); }).catch(() => {});
+    return () => { live = false; };
+  }, [connected, name, canGiveLogin]);
 
   const load = useCallback(async () => {
     if (!connected) return;
@@ -119,6 +130,9 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
 
   // A role is an employment record: create the person first, then record the role and department in their history.
   const newZone = form.new_time_zone ?? zoneForPlace(form.new_location); // follows the work location until one is chosen by hand
+  const suggestedRole = suggestRole(form.position_title, units?.find(unit => unit.id === form.new_department_id)?.name);
+  const newRole = form.new_access ?? suggestedRole; // follows the job role until one is chosen by hand
+  const makesAddress = !!access.domain?.active;
   const addEmployee = async event => {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
@@ -130,21 +144,29 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
         time_zone: newZone || null
       }) });
       let roleError = "";
-      if (role || form.new_department_id || form.new_location) {
+      if (role || form.new_department_id || form.new_location || form.new_manager) {
         const started = !!form.hire_date && form.hire_date <= today();
         try {
           await apiRef.current("/api/v1/hr/employees/" + created.id + "/employment-records", { method: "POST", body: JSON.stringify({
-            position_title: role || null, department_id: form.new_department_id || null, work_location: (form.new_location || "").trim() || null, employment_type: form.employment_type || "Employee",
+            position_title: role || null, department_id: form.new_department_id || null, work_location: (form.new_location || "").trim() || null, ...(form.new_manager && { manager_employee_id: form.new_manager }), employment_type: form.employment_type || "Employee",
             status: started ? "Active" : "Preboarding", effective_from: started ? form.hire_date : today(), reason: "Initial role"
           }) });
         } catch (e) { roleError = e.message || "The role could not be saved."; }
       }
+      let login = "", loginError = "";
+      if (access.roles.length && newRole && created.work_email) {
+        try {
+          const made = await apiRef.current("/api/v1/access/requests", { method: "POST", body: JSON.stringify({ employee_id: created.id, role_key: newRole }) });
+          login = made.status === "Pending Approval" ? ` The login as ${made.role_label} waits for the owner's approval.` : access.automation ? ` An invitation as ${made.role_label} is on its way.` : ` The login as ${made.role_label} is saved and is sent when automatic invitations are turned on.`;
+        } catch (e) { loginError = e.message || "The login could not be requested."; }
+      } else if (access.roles.length && newRole) login = " No login was requested because there is no work e-mail.";
       setForm({});
       setSelectedEmployeeId(created.id);
       await load();
       if (changedRef.current) await changedRef.current();
       if (roleError) setError("The employee was created, but the role was not saved: " + roleError + " Add it under Employment lifecycle.");
-      else setNotice(role ? "Employee created with the role " + role + "." : "Employee record created.");
+      else if (loginError) setError("The employee was created, but the login was not requested: " + loginError + " Use Logins & roles.");
+      else setNotice((role ? "Employee created with the role " + role + "." : "Employee record created.") + login);
     } catch (e) { setError(e.message || "The employee could not be created."); }
     finally { setBusy(false); }
   };
@@ -189,12 +211,14 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
         <PanelHeading icon={Users} title="Employee directory" subtitle="Authoritative employee records and current lifecycle state" count={data.employees.length}/>
         {can("hr:employee:write") && <form className="people-form" aria-label="Add employee" onSubmit={addEmployee}>
           {field("employee_code", "Employee code", "text", false)}{field("first_name", "First name")}{field("last_name", "Last name")}
-          {field("work_email", "Work email", "email", false)}{selectField("employment_type", "Employment type", ["Employee", "Contractor", "Intern", "Consultant"])}
+          {field("work_email", makesAddress ? "Work email (made from the name if empty)" : "Work email", "email", false)}{selectField("employment_type", "Employment type", ["Employee", "Contractor", "Intern", "Consultant"])}
           {field("hire_date", "Hire date", "date", false)}
           {can("hr:employment:write") && <>{field("position_title", "Job role (optional)", "text", false)}
             <label className="people-field">Department (optional)<RecordSelect rows={units} text={unitName} value={form.new_department_id || ""} onChange={value => setForm(current => ({ ...current, new_department_id: value }))} required={false} empty="No active departments yet"/></label>
             <label className="people-field">Work location (optional)<input value={form.new_location ?? ""} maxLength={160} placeholder="City or country" onChange={e => setForm(current => ({ ...current, new_location: e.target.value }))}/></label></>}
+          {can("hr:employment:write") && can("hr:employee:read") && data.employees.length > 0 && <label className="people-field">Reports to (optional)<select value={form.new_manager || ""} onChange={e => setForm(current => ({ ...current, new_manager: e.target.value }))}><option value="">Nobody yet</option>{data.employees.filter(item => item.status !== "Inactive").map(item => <option key={item.id} value={item.id}>{employeeName(item)}</option>)}</select></label>}
           {zoneField("new_time_zone", newZone)}
+          {access.roles.length > 0 && <label className="people-field">Login and pages<select value={newRole} onChange={e => setForm(current => ({ ...current, new_access: e.target.value }))}><option value="">No login yet</option>{access.roles.map(item => <option key={item.key} value={item.key}>{item.label}{item.needs_approval && !can("identity:access:approve") ? " (owner approves)" : ""}</option>)}</select></label>}
           <button className="btn btn-primary" disabled={busy}><UserPlus size={14}/>Add employee</button>
         </form>}
         {editingEmployeeId && can("hr:employee:write") && (()=>{const selected=data.employees.find(x=>x.id===editingEmployeeId);return selected?<form className="people-form" onSubmit={e=>submit(e,"/api/v1/hr/employees/"+editingEmployeeId,"PATCH",{employee_code:form.employee_code||null,first_name:form.first_name,last_name:form.last_name,preferred_name:form.preferred_name||null,work_email:form.work_email||null,work_phone:form.work_phone||null,time_zone:form.time_zone||null},"Employee profile updated.")}><h3>Edit employee profile</h3>{field("employee_code","Employee code","text",false)}{field("first_name","First name")}{field("last_name","Last name")}{field("preferred_name","Preferred name","text",false)}{field("work_email","Work email","email",false)}{field("work_phone","Work phone","text",false)}{zoneField("time_zone")}<button className="btn btn-primary" disabled={busy}>Save profile</button><button type="button" className="btn btn-quiet" onClick={()=>{setEditingEmployeeId("");setForm({});}}>Cancel</button></form>:null})()}

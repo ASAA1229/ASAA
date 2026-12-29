@@ -10,7 +10,7 @@
 | Area | Repository evidence | Initial assessment |
 |---|---|---|
 | Web portal | Vite + React app (`src/App.jsx`); `src/workspaces/inventory.json` lists 73 workspaces (39 `functional`: wired to the API with permission checks; 34 `partial`: backend exists, portal shows a generic preview or incomplete view) | Existing; UAT and full route/function audit open |
-| API | FastAPI, SQLAlchemy 2, Alembic (migrations 0001–0036), psycopg 3, PyJWT RS256 verification (JWKS or public key; the API never issues tokens) | Existing foundation; real identity-provider acceptance open |
+| API | FastAPI, SQLAlchemy 2, Alembic (migrations 0001–0037), psycopg 3, PyJWT RS256 verification (JWKS or public key; the API never issues tokens) | Existing foundation; real identity-provider acceptance open |
 | Identity | Portal OIDC authorization code + PKCE (`src/identity/`); API token verification with optional ACR/AMR enforcement; Keycloak and SCIM identity-sync adapters (`asaa_identity`) | Implemented; verified only against a local Keycloak realm |
 | People | PeopleWorkspace.jsx; `asaa_people` (HR, lifecycle, onboarding, offboarding, leave policy) | Existing; lifecycle and UAT gap assessment required |
 | Payroll | PayrollWorkspace.jsx; `asaa_people` payroll and payroll rule sets | Existing; statutory and payroll correctness verification required |
