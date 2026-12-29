@@ -5,17 +5,17 @@
 **Working branch:** new  
 **Code evidence head before this documentation update:** eaae659db2fff6f2f879dcfdff4c956a1672d815
 
-## Testing status — 2026-12-29
+## Testing status — 2026-12-30
 
-This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the release of 2026-12-30 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
 
 | Measure | Result |
 |---|---|
-| Version on `main` | `78be5c9f` |
+| Release on `main` | `072e60ad` (2026-12-30); later commits change documentation only |
 | Live on | API on Render, web on Vercel |
-| Automated tests | 1,138 passed, 0 failed, 29 skipped |
-| Coverage | API 90%, web 50% of statements |
-| CI | API quality 52538929521, PostgreSQL 52538929431, Web 52538929447, Monitoring 52538929478: all passed |
+| Automated tests | API 991 passed, 29 skipped locally (most need PostgreSQL, which CI provides); web 176 passed; browser end-to-end 58 passed, 2 skipped; 0 failed |
+| Coverage | API 90%, web 50% of statements (measured on 2026-12-29, before the newest features) |
+| CI | API quality 52601453947, PostgreSQL 52601453886, Web 52601453858: all passed |
 | Features | 41 implemented with passing tests, 37 partly built, 4 built but awaiting live verification, 40 not built (122 rows) |
 
 ### Finalised
@@ -37,7 +37,7 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 
 ### Tested in a real browser on 2026-12-29, released the same day
 
-Run against a local copy with temporary data and three separate test users, at 1280 px and 375 px. Released to `main` as `d78ffd40`. The owner confirmed on the live site that adding an employee works and that Payables and Receivables load; the full workflows have not been repeated there.
+Run against a local copy with temporary data and three separate test users, at 1280 px and 375 px. Released to `main` as `d78ffd40` on 2026-12-29. The owner confirmed on the live site that adding an employee works and that Payables and Receivables load; the full workflows have not been repeated there.
 
 - People: add an employee with a job role and department, promotion, onboarding, leave, shift, roster and asset.
 - Payables: supplier, purchase request, purchase order, goods receipt, supplier invoice, match, approval, payment batch and recorded payment.
@@ -46,7 +46,9 @@ Run against a local copy with temporary data and three separate test users, at 1
 
 `ASAA_AP_AP_MATCH_TOLERANCE_AMOUNT` is set to 0.00 on the live server (2026-12-29), so a supplier invoice must match its order exactly. The organization time zone still has to be saved under Organization & entities before ageing reports work. Payment batches and refunds each need three different people.
 
-### Per-page creation and time zones, waiting for release
+### Per-page creation and time zones, released 2026-12-30
+
+On `main` as `072e60ad`. Tested with a local copy in a real browser (all 73 pages at 1280 and 375 px, and saving an employee, engagement, service, project and meeting). Not yet repeated signed in on the live site.
 
 - "Create new" offers only the records of the current page. HR pages add the other HR records, the overview lists everything by area, and pages with nothing to create have no button. What the account may not use is left out.
 - New forms for services and client engagements, which the API already supported; projects need an engagement.
