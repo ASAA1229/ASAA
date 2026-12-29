@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = days => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const cell = value => (value === null || value === undefined || value === "" ? "-" : String(value));
 
-function useList(api, path, enabled) {
+function useList(api, path, enabled, version) {
   const [state, setState] = useState({ rows: [], loading: false, error: "" });
   const load = useCallback(async () => {
     if (!enabled) return;
@@ -16,8 +17,19 @@ function useList(api, path, enabled) {
       setState({ rows: Array.isArray(data) ? data : [], loading: false, error: "" });
     } catch (e) { setState(s => ({ ...s, loading: false, error: e.message || "Could not load data." })); }
   }, [api, path, enabled]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
   return { ...state, reload: load };
+}
+
+function useAging(api, path, enabled, version) {
+  const [state, setState] = useState({ aging: null, agingError: "" });
+  const reloadAging = useCallback(async () => {
+    if (!enabled) return;
+    try { setState({ aging: await api(path), agingError: "" }); }
+    catch (e) { setState({ aging: null, agingError: e.status === 409 ? e.message : "" }); }
+  }, [api, path, enabled]);
+  useEffect(() => { reloadAging(); }, [reloadAging, version]);
+  return { ...state, reloadAging };
 }
 
 function useActions() {
@@ -57,7 +69,9 @@ function ReasonField({ value, onChange, label = "Reason for the next decision" }
   return <Field label={label}><input value={value} onChange={e => onChange(e.target.value)} placeholder="Required for approvals, rejections and cancellations" /></Field>;
 }
 
-function AgingTable({ report }) {
+function AgingTable({ report, error }) {
+  if (error) return <section className="panel list-panel"><div className="list-heading"><div><h2>Ageing</h2><p>Unpaid balances by days past due.</p></div></div>
+    <div className="notice" role="alert">{error} The ageing report needs it. Set it under Organization &amp; entities.</div></section>;
   if (!report) return null;
   const buckets = ["current", "1-30", "31-60", "61-90", "90+", "total"];
   const currencies = Object.entries(report.by_currency || {});
@@ -70,7 +84,12 @@ function AgingTable({ report }) {
 }
 
 /* ------------------------------------------------------------------ Payables: purchase orders, supplier invoices, payment batches */
-export function PayablesPanel({ api, claims, connected }) {
+const supplierName = row => row.legal_name;
+const orderName = row => `${row.po_number} - ${row.total} ${row.currency}`;
+const blankLine = () => ({ description: "", quantity: "", unit_of_measure: "", unit_price: "" });
+const blankOrder = () => ({ supplier_id: "", purchase_request_id: "", currency: "INR", notes: "", lines: [blankLine()] });
+
+export function PayablesPanel({ api, claims, connected, suppliersVersion, requestsVersion }) {
   const permissions = permissionsOf(claims);
   const { error, notice, busy, run } = useActions();
   const [reason, setReason] = useState("");
@@ -80,10 +99,24 @@ export function PayablesPanel({ api, claims, connected }) {
   const pos = useList(api, "/api/v1/ap/purchase-orders", connected && permissions.includes("ap:po:read"));
   const invoices = useList(api, "/api/v1/ap/supplier-invoices", connected && permissions.includes("ap:invoice:read"));
   const batches = useList(api, "/api/v1/ap/payment-batches", connected && permissions.includes("ap:payment:read"));
-  const [aging, setAging] = useState(null);
   const canAging = connected && permissions.includes("ap:invoice:read");
-  useEffect(() => { if (canAging) api("/api/v1/ap/aging").then(setAging).catch(() => setAging(null)); }, [api, canAging]);
-  const reloadAll = async () => { await Promise.all([pos.reload(), invoices.reload(), batches.reload()]); if (canAging) setAging(await api("/api/v1/ap/aging").catch(() => null)); };
+  const { aging, agingError, reloadAging } = useAging(api, "/api/v1/ap/aging", canAging);
+  const suppliers = useOptions(api, "/api/v1/ap/suppliers", connected && permissions.includes("supplier:read"), suppliersVersion);
+  const requests = useOptions(api, "/api/v1/ap/purchase-requests?status=Approved", connected && permissions.includes("procurement:request:read") && permissions.includes("ap:po:write"), requestsVersion);
+  const orders = useOptions(api, "/api/v1/ap/purchase-orders", connected && permissions.includes("ap:po:read"), pos.rows);
+  const [order, setOrder] = useState(null);
+  const setLine = (index, key, value) => setOrder(o => ({ ...o, lines: o.lines.map((line, i) => (i === index ? { ...line, [key]: value } : line)) }));
+  const chooseRequest = id => setOrder(o => {
+    const request = requests?.find(r => r.id === id);
+    if (!request) return { ...o, purchase_request_id: id };
+    return { ...o, purchase_request_id: id, currency: request.currency, lines: (request.lines || []).map(l => ({ description: l.description, quantity: String(l.quantity), unit_of_measure: l.unit_of_measure, unit_price: String(l.estimated_unit_cost ?? "") })) };
+  });
+  const createOrder = event => {
+    event.preventDefault();
+    run(() => post("/api/v1/ap/purchase-orders", { ...order, purchase_request_id: order.purchase_request_id || null, currency: order.currency.toUpperCase(), notes: order.notes || null }),
+      "Purchase order saved as Draft. Someone else must approve it before it can be issued.", async () => { setOrder(null); await reloadAll(); });
+  };
+  const reloadAll = async () => { await Promise.all([pos.reload(), invoices.reload(), batches.reload()]); await reloadAging(); };
   const post = (path, body) => api(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
   const decide = (base, decision) => row => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`${base}/${row.id}/review`, { decision, reason: reason.trim() }); }, "Decision recorded.", reloadAll);
   const capture = event => {
@@ -96,7 +129,7 @@ export function PayablesPanel({ api, claims, connected }) {
   const record = event => {
     event.preventDefault();
     run(() => post("/api/v1/ap/goods-receipts", { purchase_order_id: receipt.purchase_order_id, received_date: receipt.received_date, reference: receipt.reference || null, lines: [{ po_line_id: receipt.po_line_id, quantity: receipt.quantity }] }),
-      "Goods receipt recorded.", async () => { setReceipt(r => ({ ...r, po_line_id: "", quantity: "" })); await receipts.reload(); });
+      "Goods receipt recorded.", async () => { setReceipt(r => ({ ...r, po_line_id: "", quantity: "" })); await Promise.all([receipts.reload(), pos.reload()]); });
   };
   if (!connected) return null;
   const any = ["ap:po:read", "ap:invoice:read", "ap:payment:read", "ap:receipt:read"].some(p => permissions.includes(p));
@@ -104,24 +137,41 @@ export function PayablesPanel({ api, claims, connected }) {
   return <div className="admin-workspace">
     <Messages error={error} notice={notice} />
     <ReasonField value={reason} onChange={setReason} />
+    {permissions.includes("ap:po:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>New purchase order</h2><p>Order from an active supplier, optionally from an approved purchase request.</p></div>
+      {!order && <button className="btn btn-primary" onClick={() => setOrder(blankOrder())}><Plus size={14} />New purchase order</button>}</div>
+      {order && <form className="form-grid" onSubmit={createOrder} aria-label="New purchase order">
+        <Field label="Supplier"><RecordSelect rows={suppliers?.filter(s => s.status === "Active")} text={supplierName} value={order.supplier_id} onChange={value => setOrder(o => ({ ...o, supplier_id: value }))} empty="No active suppliers yet" /></Field>
+        <Field label="Purchase request (optional)"><RecordSelect rows={requests} text={r => r.title} value={order.purchase_request_id} onChange={chooseRequest} required={false} empty="No approved requests" /></Field>
+        <Field label="Currency"><input required maxLength={3} value={order.currency} onChange={e => setOrder(o => ({ ...o, currency: e.target.value }))} /></Field>
+        <Field label="Notes (optional)"><input value={order.notes} onChange={e => setOrder(o => ({ ...o, notes: e.target.value }))} /></Field>
+        {order.lines.map((line, index) => <div className="form-grid-line" key={index} role="group" aria-label={`Order line ${index + 1}`}>
+          <Field label="Description"><input required minLength={2} value={line.description} onChange={e => setLine(index, "description", e.target.value)} /></Field>
+          <Field label="Quantity"><input required type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => setLine(index, "quantity", e.target.value)} /></Field>
+          <Field label="Unit"><input required maxLength={40} value={line.unit_of_measure} onChange={e => setLine(index, "unit_of_measure", e.target.value)} /></Field>
+          <Field label="Unit price"><input required type="number" min="0" step="0.01" value={line.unit_price} onChange={e => setLine(index, "unit_price", e.target.value)} /></Field>
+          <button type="button" className="icon-btn" aria-label={`Remove order line ${index + 1}`} disabled={order.lines.length === 1} onClick={() => setOrder(o => ({ ...o, lines: o.lines.filter((_, i) => i !== index) }))}><X size={16} /></button>
+        </div>)}
+        <div className="form-grid-actions"><button type="button" className="btn btn-quiet" onClick={() => setOrder(o => ({ ...o, lines: [...o.lines, blankLine()] }))}><Plus size={14} />Add line</button>
+          <button type="button" className="btn btn-quiet" onClick={() => setOrder(null)}>Cancel</button><button className="btn btn-primary" disabled={busy}>Save draft order</button></div></form>}</section>}
     {permissions.includes("ap:po:read") && <RecordTable title="Purchase orders" description="Maker-checker approval, then issue to the supplier. Goods are received against issued orders." list={pos} permissions={permissions} busy={busy}
-      columns={[["Number", r => r.po_number], ["Supplier", r => r.supplier_id], ["Currency", r => r.currency], ["Total", r => r.total], ["Status", r => r.status]]}
+      columns={[["Number", r => r.po_number], ["Supplier", r => nameOf(suppliers, r.supplier_id, supplierName)], ["Currency", r => r.currency], ["Total", r => r.total], ["Status", r => r.status]]}
       actions={[["Approve", "ap:po:review", r => r.status === "Draft", decide("/api/v1/ap/purchase-orders", "approve")], ["Reject", "ap:po:review", r => r.status === "Draft", decide("/api/v1/ap/purchase-orders", "reject")],
-        ["Issue", "ap:po:issue", r => r.status === "Approved", r => run(() => post(`/api/v1/ap/purchase-orders/${r.id}/issue`), "Purchase order issued.", reloadAll)]]} />}
+        ["Issue", "ap:po:issue", r => r.status === "Approved", r => run(() => post(`/api/v1/ap/purchase-orders/${r.id}/issue`), "Purchase order issued.", reloadAll)],
+        ["Cancel", "ap:po:write", r => ["Draft", "Approved", "Issued"].includes(r.status) && !r.lines?.some(l => Number(l.received_quantity) > 0), r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ap/purchase-orders/${r.id}/cancel`, { reason: reason.trim() }); }, "Purchase order cancelled.", reloadAll)]]} />}
     {permissions.includes("ap:receipt:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Record goods received</h2><p>Receipts against an issued purchase order feed invoice matching. One line per submission.</p></div></div>
       <form className="form-grid" onSubmit={record}>
-        <Field label="Purchase order id"><input required value={receipt.purchase_order_id} onChange={e => setReceipt(r => ({ ...r, purchase_order_id: e.target.value }))} /></Field>
-        <Field label="Order line id"><input required value={receipt.po_line_id} onChange={e => setReceipt(r => ({ ...r, po_line_id: e.target.value }))} /></Field>
+        <Field label="Purchase order"><RecordSelect rows={orders?.filter(o => o.status === "Issued")} text={orderName} value={receipt.purchase_order_id} onChange={value => setReceipt(r => ({ ...r, purchase_order_id: value, po_line_id: "" }))} empty="No issued orders yet" /></Field>
+        <Field label="Order line"><RecordSelect rows={orders && (orders.find(o => o.id === receipt.purchase_order_id)?.lines || [])} text={l => `${l.description} (${l.received_quantity} of ${l.quantity} ${l.unit_of_measure} received)`} value={receipt.po_line_id} onChange={value => setReceipt(r => ({ ...r, po_line_id: value }))} empty="Choose an order first" /></Field>
         <Field label="Quantity received"><input required inputMode="decimal" value={receipt.quantity} onChange={e => setReceipt(r => ({ ...r, quantity: e.target.value }))} /></Field>
         <Field label="Received date"><input required type="date" value={receipt.received_date} onChange={e => setReceipt(r => ({ ...r, received_date: e.target.value }))} /></Field>
         <Field label="Reference (optional)"><input value={receipt.reference} onChange={e => setReceipt(r => ({ ...r, reference: e.target.value }))} /></Field>
         <button className="btn btn-primary" disabled={busy}>Record receipt</button></form></section>}
     {permissions.includes("ap:receipt:read") && <RecordTable title="Goods receipts" description="Recorded deliveries against purchase orders." list={receipts} permissions={permissions} busy={busy}
-      columns={[["Purchase order", r => r.purchase_order_id], ["Received", r => r.received_date], ["Reference", r => r.reference], ["Lines", r => r.lines?.length]]} />}
+      columns={[["Purchase order", r => nameOf(orders, r.purchase_order_id, o => o.po_number)], ["Received", r => r.received_date], ["Reference", r => r.reference], ["Lines", r => r.lines?.length]]} />}
     {permissions.includes("ap:invoice:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Capture supplier invoice</h2><p>Record the supplier invoice. It is then matched against the purchase order and received goods.</p></div></div>
       <form className="form-grid" onSubmit={capture}>
-        <Field label="Supplier id"><input required value={form.supplier_id} onChange={set("supplier_id")} /></Field>
-        <Field label="Purchase order id (optional)"><input value={form.purchase_order_id} onChange={set("purchase_order_id")} /></Field>
+        <Field label="Supplier"><RecordSelect rows={suppliers?.filter(s => !["Draft", "Archived"].includes(s.status))} text={supplierName} value={form.supplier_id} onChange={value => setForm(f => ({ ...f, supplier_id: value, purchase_order_id: "" }))} empty="No verified suppliers yet" /></Field>
+        <Field label="Purchase order (optional)"><RecordSelect rows={orders?.filter(o => o.supplier_id === form.supplier_id && !["Rejected", "Cancelled"].includes(o.status))} text={orderName} value={form.purchase_order_id} onChange={value => setForm(f => ({ ...f, purchase_order_id: value, currency: orders?.find(o => o.id === value)?.currency || f.currency }))} required={false} empty="No orders for this supplier" /></Field>
         <Field label="Invoice number"><input required value={form.invoice_number} onChange={set("invoice_number")} /></Field>
         <Field label="Currency"><input required maxLength={3} value={form.currency} onChange={set("currency")} /></Field>
         <Field label="Invoice date"><input required type="date" value={form.invoice_date} onChange={set("invoice_date")} /></Field>
@@ -130,69 +180,75 @@ export function PayablesPanel({ api, claims, connected }) {
         <Field label="Invoice total"><input required inputMode="decimal" value={form.total} onChange={set("total")} /></Field>
         <button className="btn btn-primary" disabled={busy}>Capture invoice</button></form></section>}
     {permissions.includes("ap:invoice:read") && <RecordTable title="Supplier invoices" description="Captured, matched, reviewed by someone other than the capturer, then batched for payment." list={invoices} permissions={permissions} busy={busy}
-      columns={[["Invoice", r => r.invoice_number], ["Supplier", r => r.supplier_id], ["Total", r => `${r.total} ${r.currency}`], ["Due", r => r.due_date], ["Status", r => r.status], ["Match", r => r.match_result?.exceptions?.join(", ") || r.match_result?.outcome]]}
+      columns={[["Invoice", r => r.invoice_number], ["Supplier", r => nameOf(suppliers, r.supplier_id, supplierName)], ["Total", r => `${r.total} ${r.currency}`], ["Due", r => r.due_date], ["Status", r => r.status], ["Match", r => r.match_result?.exceptions?.join(", ") || r.match_result?.outcome]]}
       actions={[["Match", "ap:invoice:match", r => ["Captured", "Exception", "Matched"].includes(r.status), r => run(() => post(`/api/v1/ap/supplier-invoices/${r.id}/match`), "Matching complete.", reloadAll)],
         ["Approve", "ap:invoice:review", r => ["Matched", "Exception"].includes(r.status), decide("/api/v1/ap/supplier-invoices", "approve")], ["Reject", "ap:invoice:review", r => ["Matched", "Exception"].includes(r.status), decide("/api/v1/ap/supplier-invoices", "reject")],
         [selected.length ? "Toggle in batch" : "Select for batch", "ap:payment:write", r => r.status === "Approved", r => setSelected(s => (s.includes(r.id) ? s.filter(x => x !== r.id) : [...s, r.id]))]]} />}
     {permissions.includes("ap:payment:write") && selected.length > 0 && <div className="panel info-panel"><b>{selected.length} approved invoice(s) selected</b>
       <button className="btn btn-primary" disabled={busy} onClick={() => run(() => post("/api/v1/ap/payment-batches", { invoice_ids: selected }), "Payment batch created.", async () => { setSelected([]); await reloadAll(); })}>Create payment batch</button></div>}
     {permissions.includes("ap:payment:read") && <><Field label="Payment reference (required to record payment)"><input value={reference} onChange={e => setReference(e.target.value)} /></Field>
-      <RecordTable title="Payment batches" description="Approved by someone other than the maker. Recording payment states that payment was made outside this system; no bank instruction is created." list={batches} permissions={permissions} busy={busy}
+      <RecordTable title="Payment batches" description="Needs three people: one creates the batch, another approves it, a third records the payment. Recording payment states that payment was made outside this system; no bank instruction is created." list={batches} permissions={permissions} busy={busy}
         columns={[["Batch", r => r.id.slice(0, 8)], ["Currency", r => r.currency], ["Total", r => r.total], ["Invoices", r => r.items.length], ["Status", r => r.status], ["Payment reference", r => r.payment_reference]]}
         actions={[["Approve", "ap:payment:approve", r => r.status === "Draft", r => run(() => post(`/api/v1/ap/payment-batches/${r.id}/approve`), "Payment batch approved.", reloadAll)],
           ["Record payment", "ap:payment:record", r => r.status === "Approved", r => run(() => { if (reference.trim().length < 3) throw new Error("Enter the payment reference first."); return post(`/api/v1/ap/payment-batches/${r.id}/record-payment`, { payment_reference: reference.trim() }); }, "Payment recorded.", reloadAll)],
           ["Cancel", "ap:payment:write", r => ["Draft", "Approved"].includes(r.status), r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ap/payment-batches/${r.id}/cancel`, { reason: reason.trim() }); }, "Payment batch cancelled.", reloadAll)]]} /></>}
-    <AgingTable report={aging} />
+    <AgingTable report={aging} error={agingError} />
   </div>;
 }
 
 /* ------------------------------------------------------------------ Receivables: credit notes and ageing */
-export function ReceivablesControlsPanel({ api, claims, connected }) {
+const invoiceText = customers => row => `${row.invoice_number || `Draft ${row.id.slice(0, 8)}`} - ${nameOf(customers, row.customer_id, customerName)} - ${row.outstanding} ${row.currency} open`;
+const receiptText = customers => row => `${row.reference || row.received_date} - ${nameOf(customers, row.customer_id, customerName)} - ${row.unapplied_amount} ${row.currency} unapplied`;
+const customerName = row => row.legal_name || row.display_name || row.customer_code || row.id;
+const isOpen = row => Number(row.outstanding) > 0 && !["Draft", "Void"].includes(row.status);
+
+export function ReceivablesControlsPanel({ api, claims, connected, version, onChanged }) {
   const permissions = permissionsOf(claims);
   const { error, notice, busy, run } = useActions();
   const [reason, setReason] = useState("");
   const [form, setForm] = useState({ invoice_id: "", amount: "", reason: "" });
   const canRead = connected && permissions.includes("ar:credit:read");
   const notes = useList(api, "/api/v1/ar/credit-notes", canRead);
-  const [aging, setAging] = useState(null);
   const canAging = connected && permissions.includes("ar:invoice:read");
-  useEffect(() => { if (canAging) api("/api/v1/ar/aging").then(setAging).catch(() => setAging(null)); }, [api, canAging]);
+  const { aging, agingError } = useAging(api, "/api/v1/ar/aging", canAging, version);
+  const customers = useOptions(api, "/api/v1/ar/customers", connected && permissions.includes("ar:customer:read"), version);
+  const invoices = useOptions(api, "/api/v1/ar/invoices", canAging, version);
   const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
   const create = event => { event.preventDefault(); run(() => post("/api/v1/ar/credit-notes", form), "Credit note submitted for independent approval.", async () => { setForm({ invoice_id: "", amount: "", reason: "" }); await notes.reload(); }); };
-  const decide = decision => row => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ar/credit-notes/${row.id}/review`, { decision, reason: reason.trim() }); }, "Decision recorded.", notes.reload);
+  const decide = decision => row => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ar/credit-notes/${row.id}/review`, { decision, reason: reason.trim() }); }, "Decision recorded.", async () => { await notes.reload(); await onChanged?.(); });
   const canVoid = connected && permissions.includes("ar:invoice:void") && permissions.includes("ar:invoice:read");
   const [statementCustomer, setStatementCustomer] = useState("");
   const [statement, setStatement] = useState(null);
   const loadStatement = event => { event.preventDefault(); run(async () => setStatement(await api(`/api/v1/ar/customers/${encodeURIComponent(statementCustomer.trim())}/statement`)), "Statement loaded."); };
-  const issued = useList(api, "/api/v1/ar/invoices", canVoid);
+  const issued = useList(api, "/api/v1/ar/invoices", canVoid, version);
   if (!connected || (!canRead && !canAging && !canVoid)) return null;
   return <div className="admin-workspace"><Messages error={error} notice={notice} /><ReasonField value={reason} onChange={setReason} />
     {canVoid && <RecordTable title="Void an invoice" description="Only an Issued invoice with no receipts or credits can be voided, with a reason (entered above). Otherwise issue a credit note." list={issued} permissions={permissions} busy={busy}
-      columns={[["Invoice", r => r.invoice_number || r.id], ["Customer", r => r.customer_id], ["Total", r => `${r.total} ${r.currency}`], ["Status", r => r.status]]}
-      actions={[["Void", "ar:invoice:void", r => r.status === "Issued", r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ar/invoices/${r.id}/void`, { reason: reason.trim() }); }, "Invoice voided.", issued.reload)]]} />}
+      columns={[["Invoice", r => r.invoice_number || r.id], ["Customer", r => nameOf(customers, r.customer_id, customerName)], ["Total", r => `${r.total} ${r.currency}`], ["Status", r => r.status]]}
+      actions={[["Void", "ar:invoice:void", r => r.status === "Issued", r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ar/invoices/${r.id}/void`, { reason: reason.trim() }); }, "Invoice voided.", async () => { await issued.reload(); await onChanged?.(); })]]} />}
     {canRead && <>
       {permissions.includes("ar:credit:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Credit note</h2><p>Reduces the outstanding balance of an issued invoice once approved by someone other than the maker.</p></div></div>
         <form className="form-grid" onSubmit={create}>
-          <Field label="Invoice id"><input required value={form.invoice_id} onChange={e => setForm(f => ({ ...f, invoice_id: e.target.value }))} /></Field>
+          <Field label="Invoice"><RecordSelect rows={invoices?.filter(isOpen)} text={invoiceText(customers)} value={form.invoice_id} onChange={value => setForm(f => ({ ...f, invoice_id: value }))} empty="No open invoices yet" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} /></Field>
           <button className="btn btn-primary" disabled={busy}>Submit credit note</button></form></section>}
       <RecordTable title="Credit notes" description="Pending credit notes need an independent decision." list={notes} permissions={permissions} busy={busy}
-        columns={[["Invoice", r => r.invoice_id], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Maker", r => r.created_by]]}
+        columns={[["Invoice", r => nameOf(invoices, r.invoice_id, i => i.invoice_number || i.id)], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Maker", r => r.created_by]]}
         actions={[["Approve", "ar:credit:approve", r => r.status === "Pending Approval", decide("approve")], ["Reject", "ar:credit:approve", r => r.status === "Pending Approval", decide("reject")]]} /></>}
-    {canAging && <section className="panel list-panel"><div className="list-heading"><div><h2>Customer statement</h2><p>Invoices, receipts and approved credits with a running balance. Enter a customer id.</p></div></div>
-      <form className="form-grid" onSubmit={loadStatement}><Field label="Customer id"><input required value={statementCustomer} onChange={e => setStatementCustomer(e.target.value)} /></Field>
+    {canAging && <section className="panel list-panel"><div className="list-heading"><div><h2>Customer statement</h2><p>Invoices, receipts and approved credits with a running balance.</p></div></div>
+      <form className="form-grid" onSubmit={loadStatement}><Field label="Customer"><RecordSelect rows={customers} text={customerName} value={statementCustomer} onChange={setStatementCustomer} empty="No customers yet" /></Field>
         <button className="btn btn-primary" disabled={busy}>Load statement</button></form>
       {statement && <><div className="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Currency</th><th>Amount</th><th>Running balance</th></tr></thead>
         <tbody>{statement.entries.map((e, i) => <tr key={i}><td>{e.date}</td><td>{e.type}</td><td>{cell(e.reference)}</td><td>{e.currency}</td><td>{e.amount}</td><td>{e.running_balance}</td></tr>)}</tbody></table></div>
         {Object.entries(statement.closing_balance_by_currency || {}).map(([c, v]) => <div className="data-line" key={c}><span>Closing balance {c}</span><b>{v}</b></div>)}
         <p>{statement.note}</p></>}</section>}
-    <AgingTable report={aging} />
+    <AgingTable report={aging} error={agingError} />
   </div>;
 }
 
 /* ------------------------------------------------------------------ Receivables: debit notes, refunds and disputes */
-export function ReceivablesAdjustmentsPanel({ api, claims, connected }) {
+export function ReceivablesAdjustmentsPanel({ api, claims, connected, version, onChanged }) {
   const permissions = permissionsOf(claims);
   const { error, notice, busy, run } = useActions();
   const [reason, setReason] = useState("");
@@ -203,52 +259,58 @@ export function ReceivablesAdjustmentsPanel({ api, claims, connected }) {
   const [alloc, setAlloc] = useState({ receipt_id: "", invoice_id: "", amount: "" });
   const on = p => connected && permissions.includes(p);
   const debits = useList(api, "/api/v1/ar/debit-notes", on("ar:debit:read"));
+  const customers = useOptions(api, "/api/v1/ar/customers", on("ar:customer:read"), version);
+  const invoices = useOptions(api, "/api/v1/ar/invoices", on("ar:invoice:read"), version);
+  const receipts = useOptions(api, "/api/v1/ar/receipts", on("ar:receipt:read"), version);
+  const unapplied = receipts?.filter(r => Number(r.unapplied_amount) > 0);
+  const allocReceipt = receipts?.find(r => r.id === alloc.receipt_id);
+  const invoiceRef = r => nameOf(invoices, r.invoice_id, i => i.invoice_number || i.id);
   const refunds = useList(api, "/api/v1/ar/refunds", on("ar:refund:read"));
   const disputes = useList(api, "/api/v1/ar/disputes", on("ar:dispute:read"));
   const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) });
   const needReason = () => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return reason.trim(); };
-  const submit = (event, path, body, message, reset, list) => { event.preventDefault(); run(() => post(path, body), message, async () => { reset(); await list.reload(); }); };
+  const submit = (event, path, body, message, reset, list) => { event.preventDefault(); run(() => post(path, body), message, async () => { reset(); await list.reload(); await onChanged?.(); }); };
   if (!on("ar:debit:read") && !on("ar:refund:read") && !on("ar:dispute:read") && !on("ar:receipt:allocate")) return null;
   return <div className="admin-workspace"><Messages error={error} notice={notice} /><ReasonField value={reason} onChange={setReason} label="Reason or note for the next decision" />
     {on("ar:receipt:allocate") && <section className="panel list-panel"><div className="list-heading"><div><h2>Allocate unapplied receipt</h2><p>Applies part of the unapplied amount of a recorded receipt to an open invoice of the same customer and currency.</p></div></div>
-      <form className="form-grid" onSubmit={e => { e.preventDefault(); run(() => post(`/api/v1/ar/receipts/${encodeURIComponent(alloc.receipt_id.trim())}/allocations`, { invoice_id: alloc.invoice_id.trim(), amount: alloc.amount }), "Receipt allocated.", () => setAlloc({ receipt_id: "", invoice_id: "", amount: "" })); }}>
-        <Field label="Receipt id"><input required value={alloc.receipt_id} onChange={e => setAlloc(f => ({ ...f, receipt_id: e.target.value }))} /></Field>
-        <Field label="Invoice id"><input required value={alloc.invoice_id} onChange={e => setAlloc(f => ({ ...f, invoice_id: e.target.value }))} /></Field>
+      <form className="form-grid" onSubmit={e => { e.preventDefault(); run(() => post(`/api/v1/ar/receipts/${encodeURIComponent(alloc.receipt_id.trim())}/allocations`, { invoice_id: alloc.invoice_id.trim(), amount: alloc.amount }), "Receipt allocated.", async () => { setAlloc({ receipt_id: "", invoice_id: "", amount: "" }); await onChanged?.(); }); }}>
+        <Field label="Receipt"><RecordSelect rows={unapplied} text={receiptText(customers)} value={alloc.receipt_id} onChange={value => setAlloc(f => ({ ...f, receipt_id: value }))} empty="No unapplied receipts" /></Field>
+        <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => isOpen(i) && (!allocReceipt || (i.customer_id === allocReceipt.customer_id && i.currency === allocReceipt.currency)))} text={invoiceText(customers)} value={alloc.invoice_id} onChange={value => setAlloc(f => ({ ...f, invoice_id: value }))} empty="No open invoices" /></Field>
         <Field label="Amount"><input required inputMode="decimal" value={alloc.amount} onChange={e => setAlloc(f => ({ ...f, amount: e.target.value }))} /></Field>
         <button className="btn btn-primary" disabled={busy}>Allocate</button></form></section>}
     {on("ar:debit:read") && <>
       {on("ar:debit:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Debit note</h2><p>Adds a charge to an issued invoice once approved by someone other than the maker.</p></div></div>
         <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/debit-notes", debit, "Debit note submitted for independent approval.", () => setDebit({ invoice_id: "", amount: "", reason: "" }), debits)}>
-          <Field label="Invoice id"><input required value={debit.invoice_id} onChange={e => setDebit(f => ({ ...f, invoice_id: e.target.value }))} /></Field>
+          <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => !["Draft", "Void"].includes(i.status))} text={invoiceText(customers)} value={debit.invoice_id} onChange={value => setDebit(f => ({ ...f, invoice_id: value }))} empty="No issued invoices yet" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={debit.amount} onChange={e => setDebit(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={debit.reason} onChange={e => setDebit(f => ({ ...f, reason: e.target.value }))} /></Field>
           <button className="btn btn-primary" disabled={busy}>Submit debit note</button></form></section>}
       <RecordTable title="Debit notes" description="Pending debit notes need an independent decision." list={debits} permissions={permissions} busy={busy}
-        columns={[["Invoice", r => r.invoice_id], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Maker", r => r.created_by]]}
-        actions={[["Approve", "ar:debit:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/debit-notes/${r.id}/review`, { decision: "approve", reason: needReason() }), "Decision recorded.", debits.reload)],
-          ["Reject", "ar:debit:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/debit-notes/${r.id}/review`, { decision: "reject", reason: needReason() }), "Decision recorded.", debits.reload)]]} /></>}
+        columns={[["Invoice", invoiceRef], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Maker", r => r.created_by]]}
+        actions={[["Approve", "ar:debit:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/debit-notes/${r.id}/review`, { decision: "approve", reason: needReason() }), "Decision recorded.", async () => { await debits.reload(); await onChanged?.(); })],
+          ["Reject", "ar:debit:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/debit-notes/${r.id}/review`, { decision: "reject", reason: needReason() }), "Decision recorded.", async () => { await debits.reload(); await onChanged?.(); })]]} /></>}
     {on("ar:refund:read") && <>
       {on("ar:refund:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Refund</h2><p>Returns the unapplied part of a recorded receipt. Approval and payout recording are separate people; ASAA does not initiate the payment.</p></div></div>
         <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/refunds", refund, "Refund requested for independent approval.", () => setRefund({ receipt_id: "", amount: "", reason: "" }), refunds)}>
-          <Field label="Receipt id"><input required value={refund.receipt_id} onChange={e => setRefund(f => ({ ...f, receipt_id: e.target.value }))} /></Field>
+          <Field label="Receipt"><RecordSelect rows={unapplied} text={receiptText(customers)} value={refund.receipt_id} onChange={value => setRefund(f => ({ ...f, receipt_id: value }))} empty="No unapplied receipts" /></Field>
           <Field label="Amount"><input required inputMode="decimal" value={refund.amount} onChange={e => setRefund(f => ({ ...f, amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={refund.reason} onChange={e => setRefund(f => ({ ...f, reason: e.target.value }))} /></Field>
           <button className="btn btn-primary" disabled={busy}>Request refund</button></form></section>}
       {on("ar:refund:record") && <Field label="Payment reference for recording a payout"><input value={paymentRef} onChange={e => setPaymentRef(e.target.value)} placeholder="Bank or provider reference" /></Field>}
-      <RecordTable title="Refunds" description="Pending Approval, then Approved, then Refunded once the payout is recorded." list={refunds} permissions={permissions} busy={busy}
-        columns={[["Receipt", r => r.receipt_id], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Reference", r => r.payment_reference]]}
+      <RecordTable title="Refunds" description="Needs three people: one requests the refund, another approves it, a third records the payout." list={refunds} permissions={permissions} busy={busy}
+        columns={[["Receipt", r => nameOf(receipts, r.receipt_id, x => x.reference || x.received_date)], ["Amount", r => `${r.amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Reference", r => r.payment_reference]]}
         actions={[["Approve", "ar:refund:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/refunds/${r.id}/review`, { decision: "approve", reason: needReason() }), "Decision recorded.", refunds.reload)],
           ["Reject", "ar:refund:approve", r => r.status === "Pending Approval", r => run(() => post(`/api/v1/ar/refunds/${r.id}/review`, { decision: "reject", reason: needReason() }), "Decision recorded.", refunds.reload)],
-          ["Record payout", "ar:refund:record", r => r.status === "Approved", r => run(() => { if (!paymentRef.trim()) throw new Error("Enter the payment reference first."); return post(`/api/v1/ar/refunds/${r.id}/record-payment`, { payment_reference: paymentRef.trim() }); }, "Payout recorded.", refunds.reload)]]} /></>}
+          ["Record payout", "ar:refund:record", r => r.status === "Approved", r => run(() => { if (!paymentRef.trim()) throw new Error("Enter the payment reference first."); return post(`/api/v1/ar/refunds/${r.id}/record-payment`, { payment_reference: paymentRef.trim() }); }, "Payout recorded.", async () => { await refunds.reload(); await onChanged?.(); })]]} /></>}
     {on("ar:dispute:read") && <>
       {on("ar:dispute:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Dispute</h2><p>Records a customer dispute of an invoice. Resolving it never changes a balance; issue a credit note to correct one.</p></div></div>
         <form className="form-grid" onSubmit={e => submit(e, "/api/v1/ar/disputes", dispute, "Dispute recorded.", () => setDispute({ invoice_id: "", disputed_amount: "", reason: "" }), disputes)}>
-          <Field label="Invoice id"><input required value={dispute.invoice_id} onChange={e => setDispute(f => ({ ...f, invoice_id: e.target.value }))} /></Field>
+          <Field label="Invoice"><RecordSelect rows={invoices?.filter(i => !["Draft", "Void"].includes(i.status))} text={invoiceText(customers)} value={dispute.invoice_id} onChange={value => setDispute(f => ({ ...f, invoice_id: value }))} empty="No issued invoices yet" /></Field>
           <Field label="Disputed amount"><input required inputMode="decimal" value={dispute.disputed_amount} onChange={e => setDispute(f => ({ ...f, disputed_amount: e.target.value }))} /></Field>
           <Field label="Reason"><input required minLength={3} value={dispute.reason} onChange={e => setDispute(f => ({ ...f, reason: e.target.value }))} /></Field>
           <button className="btn btn-primary" disabled={busy}>Record dispute</button></form></section>}
       <RecordTable title="Disputes" description="An open dispute is resolved by someone other than the person who raised it." list={disputes} permissions={permissions} busy={busy}
-        columns={[["Invoice", r => r.invoice_id], ["Disputed", r => `${r.disputed_amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Raised by", r => r.created_by]]}
+        columns={[["Invoice", invoiceRef], ["Disputed", r => `${r.disputed_amount} ${r.currency}`], ["Reason", r => r.reason], ["Status", r => r.status], ["Raised by", r => r.created_by]]}
         actions={[["Uphold", "ar:dispute:resolve", r => r.status === "Open", r => run(() => post(`/api/v1/ar/disputes/${r.id}/resolve`, { outcome: "Upheld", note: needReason() }), "Dispute resolved.", disputes.reload)],
           ["Reject", "ar:dispute:resolve", r => r.status === "Open", r => run(() => post(`/api/v1/ar/disputes/${r.id}/resolve`, { outcome: "Rejected", note: needReason() }), "Dispute resolved.", disputes.reload)],
           ["Withdraw", "ar:dispute:write", r => r.status === "Open", r => run(() => post(`/api/v1/ar/disputes/${r.id}/withdraw`), "Dispute withdrawn.", disputes.reload)]]} /></>}
@@ -278,6 +340,14 @@ export function AttendancePanel({ api, claims, connected }) {
   const roster = useList(api, `/api/v1/attendance/roster?date_from=${today()}&date_to=${plusDays(30)}`, canRoster);
   const canHolidays = connected && permissions.includes("attendance:holiday:read");
   const holidays = useList(api, `/api/v1/attendance/holidays?year=${new Date().getFullYear()}`, canHolidays);
+  const employees = useOptions(api, "/api/v1/hr/employees", connected && permissions.includes("hr:employee:read"));
+  const person = r => nameOf(employees, r.employee_id, employeeName);
+  const [shift, setShift] = useState({ code: "", name: "", start_time: "09:00", end_time: "18:00", break_minutes: "60", work_arrangement: "On-site" });
+  const addShift = event => {
+    event.preventDefault();
+    run(() => api("/api/v1/attendance/shifts", { method: "POST", body: JSON.stringify({ ...shift, break_minutes: Number(shift.break_minutes || 0) }) }), "Shift added.",
+      async () => { setShift(s => ({ ...s, code: "", name: "" })); await shifts.reload(); });
+  };
   const [assign, setAssign] = useState({ employee_id: "", shift_id: "", work_date: today() });
   const [holiday, setHoliday] = useState({ holiday_date: today(), name: "", optional: false });
   const sendJson = (method, path, body) => api(path, { method, body: JSON.stringify(body) });
@@ -310,7 +380,7 @@ export function AttendancePanel({ api, claims, connected }) {
         <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => post("/api/v1/attendance/clock-out"), "Clocked out.", reloadAll)}>Clock out</button></div></section>}
     <ReasonField value={reason} onChange={setReason} />
     {canRecords && <RecordTable title="Attendance records (last 30 days)" description="Overtime is computed only when an owner-approved attendance policy exists." list={records} permissions={permissions} busy={busy}
-      columns={[["Date", r => r.work_date], ["Employee", r => r.employee_id], ["In", r => r.clock_in], ["Out", r => r.clock_out], ["Worked (min)", r => r.worked_minutes], ["Overtime (min)", r => r.overtime_minutes], ["Overtime status", r => r.overtime_status]]}
+      columns={[["Date", r => r.work_date], ["Employee", person], ["In", r => r.clock_in], ["Out", r => r.clock_out], ["Worked (min)", r => r.worked_minutes], ["Overtime (min)", r => r.overtime_minutes], ["Overtime status", r => r.overtime_status]]}
       actions={[["Approve overtime", "attendance:overtime:review", r => r.overtime_status === "Pending", decide("/api/v1/attendance/records", "approve")], ["Reject overtime", "attendance:overtime:review", r => r.overtime_status === "Pending", decide("/api/v1/attendance/records", "reject")]]} />}
     {canRecords && <section className="panel list-panel"><div className="list-heading"><div><h2>Attendance summary</h2><p>Per employee worked minutes, rostered days, days without attendance (approved leave and holidays excluded) and overtime. Ranges up to 92 days.</p></div></div>
       <form className="form-grid" onSubmit={loadSummary}>
@@ -321,7 +391,7 @@ export function AttendancePanel({ api, claims, connected }) {
       {summary.data && <><small className="field-help">Overtime policy: {summary.data.overtime_policy || "not configured"}. {summary.data.organization_timezone_configured ? "" : "Organization time zone is not configured, so days without attendance are not judged."}</small>
         {!summary.data.employees.length ? <div className="admin-empty"><b>No attendance or roster data</b><span>Nothing in this range.</span></div>
           : <div className="table-wrap"><table><thead><tr><th>Employee</th><th>Worked (min)</th><th>Rostered days</th><th>Days without attendance</th><th>Open records</th><th>Overtime pending (min)</th><th>Overtime approved (min)</th></tr></thead>
-            <tbody>{summary.data.employees.map(e => <tr key={e.employee_id}><td>{e.employee_id}</td><td>{e.worked_minutes}</td><td>{e.rostered_days}</td><td>{e.days_without_attendance}</td><td>{e.open_records}</td><td>{e.overtime_pending_minutes}</td><td>{e.overtime_approved_minutes}</td></tr>)}</tbody></table></div>}</>}</section>}
+            <tbody>{summary.data.employees.map(e => <tr key={e.employee_id}><td>{person(e)}</td><td>{e.worked_minutes}</td><td>{e.rostered_days}</td><td>{e.days_without_attendance}</td><td>{e.open_records}</td><td>{e.overtime_pending_minutes}</td><td>{e.overtime_approved_minutes}</td></tr>)}</tbody></table></div>}</>}</section>}
     {permissions.includes("attendance:correction:request") && <section className="panel list-panel"><div className="list-heading"><div><h2>Request a correction</h2><p>Missed or wrong clock times need an independent reviewer.</p></div></div>
       <form className="form-grid" onSubmit={requestCorrection}>
         <Field label="Work date"><input required type="date" value={correction.work_date} onChange={e => setCorrection(c => ({ ...c, work_date: e.target.value }))} /></Field>
@@ -330,18 +400,27 @@ export function AttendancePanel({ api, claims, connected }) {
         <Field label="Reason"><input required minLength={5} value={correction.reason} onChange={e => setCorrection(c => ({ ...c, reason: e.target.value }))} /></Field>
         <button className="btn btn-primary" disabled={busy}>Submit correction</button></form></section>}
     {permissions.includes("attendance:correction:read") && <RecordTable title="Corrections" description="Requests awaiting or past review." list={corrections} permissions={permissions} busy={busy}
-      columns={[["Date", r => r.work_date], ["Employee", r => r.employee_id], ["Requested in", r => r.requested_clock_in], ["Requested out", r => r.requested_clock_out], ["Reason", r => r.reason], ["Status", r => r.status]]}
+      columns={[["Date", r => r.work_date], ["Employee", person], ["Requested in", r => r.requested_clock_in], ["Requested out", r => r.requested_clock_out], ["Reason", r => r.reason], ["Status", r => r.status]]}
       actions={[["Approve", "attendance:correction:review", r => r.status === "Pending", decide("/api/v1/attendance/corrections", "approve")], ["Reject", "attendance:correction:review", r => r.status === "Pending", decide("/api/v1/attendance/corrections", "reject")]]} />}
+    {permissions.includes("attendance:shift:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Add a shift</h2><p>Define working hours, then assign people to the shift in the roster.</p></div></div>
+      <form className="form-grid" onSubmit={addShift} aria-label="Add a shift">
+        <Field label="Shift code"><input required maxLength={40} pattern="[A-Za-z0-9_.\-]+" title="Letters, digits, dot, dash or underscore" value={shift.code} onChange={e => setShift(s => ({ ...s, code: e.target.value }))} /></Field>
+        <Field label="Shift name"><input required minLength={2} maxLength={120} value={shift.name} onChange={e => setShift(s => ({ ...s, name: e.target.value }))} /></Field>
+        <Field label="Starts"><input required type="time" value={shift.start_time} onChange={e => setShift(s => ({ ...s, start_time: e.target.value }))} /></Field>
+        <Field label="Ends"><input required type="time" value={shift.end_time} onChange={e => setShift(s => ({ ...s, end_time: e.target.value }))} /></Field>
+        <Field label="Break (minutes)"><input required type="number" min="0" max="480" value={shift.break_minutes} onChange={e => setShift(s => ({ ...s, break_minutes: e.target.value }))} /></Field>
+        <Field label="Work arrangement"><select value={shift.work_arrangement} onChange={e => setShift(s => ({ ...s, work_arrangement: e.target.value }))}>{["On-site", "Remote", "Field", "Hybrid"].map(v => <option key={v}>{v}</option>)}</select></Field>
+        <button className="btn btn-primary" disabled={busy}>Add shift</button></form></section>}
     {permissions.includes("attendance:shift:read") && <RecordTable title="Shifts" description="Shift definitions used by the roster." list={shifts} permissions={permissions} busy={busy}
       columns={[["Code", r => r.code], ["Name", r => r.name], ["Start", r => r.start_time], ["End", r => r.end_time], ["Break (min)", r => r.break_minutes], ["Arrangement", r => r.work_arrangement], ["Status", r => r.status]]} />}
     {permissions.includes("attendance:roster:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Assign a shift</h2><p>One shift per employee per day. Refused for approved leave and non-optional holidays.</p></div></div>
       <form className="form-grid" onSubmit={assignRoster}>
-        <Field label="Employee id"><input required value={assign.employee_id} onChange={e => setAssign(a => ({ ...a, employee_id: e.target.value }))} /></Field>
-        <Field label="Shift id"><input required value={assign.shift_id} onChange={e => setAssign(a => ({ ...a, shift_id: e.target.value }))} /></Field>
+        <Field label="Employee"><RecordSelect rows={employees} text={employeeName} value={assign.employee_id} onChange={value => setAssign(a => ({ ...a, employee_id: value }))} empty="No employees yet" /></Field>
+        <Field label="Shift"><RecordSelect rows={permissions.includes("attendance:shift:read") && !shifts.error && shifts.rows} text={s => s.name || s.code || s.id} value={assign.shift_id} onChange={value => setAssign(a => ({ ...a, shift_id: value }))} empty="No shifts yet" /></Field>
         <Field label="Work date"><input required type="date" value={assign.work_date} onChange={e => setAssign(a => ({ ...a, work_date: e.target.value }))} /></Field>
         <button className="btn btn-primary" disabled={busy}>Assign</button></form></section>}
     {canRoster && <RecordTable title="Roster (next 30 days)" description="Published shift assignments." list={roster} permissions={permissions} busy={busy}
-      columns={[["Date", r => r.work_date], ["Employee", r => r.employee_id], ["Shift", r => r.shift_id]]}
+      columns={[["Date", r => r.work_date], ["Employee", person], ["Shift", r => nameOf(shifts.rows, r.shift_id, s => s.name || s.code || s.id)]]}
       actions={[["Remove", "attendance:roster:write", () => true, r => run(() => api(`/api/v1/attendance/roster/${r.id}`, { method: "DELETE" }), "Assignment removed.", roster.reload)]]} />}
     {permissions.includes("attendance:holiday:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Add a holiday</h2><p>Non-optional holidays block roster assignments.</p></div></div>
       <form className="form-grid" onSubmit={addHoliday}>

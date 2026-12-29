@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import func, select
@@ -14,7 +15,7 @@ from asaa_governance.scope import AccessScope, require_scoped_permission
 from asaa_ap.ar_service import (
     create_customer, create_invoice, create_receipt, get_customer,
     get_invoice, issue_invoice, list_invoices, money, update_draft_invoice, allocate_unapplied_receipt,
-    customer_clause, receipt_clause, update_customer, change_customer_status,
+    customer_clause, receipt_clause, update_customer, change_customer_status, receipt_unapplied,
 )
 
 router = APIRouter(prefix="/api/v1/ar", tags=["Accounts Receivable"])
@@ -124,12 +125,12 @@ def receipts(db: Db,
         applied = db.scalar(select(func.coalesce(func.sum(ARReceiptAllocation.amount), 0)).where(
             ARReceiptAllocation.receipt_id == row.id
         ))
-        applied = money(applied or 0)
+        applied = money(Decimal(applied or 0))
         result.append({
             "id": row.id, "organization_id": row.organization_id, "customer_id": row.customer_id,
             "currency": row.currency, "amount": row.amount, "received_date": row.received_date,
             "reference": row.reference, "method": row.method, "status": row.status,
-            "applied_amount": applied, "unapplied_amount": money(row.amount - applied),
+            "applied_amount": applied, "unapplied_amount": receipt_unapplied(db, row),
             "created_at": row.created_at, "created_by": row.created_by,
         })
     return result

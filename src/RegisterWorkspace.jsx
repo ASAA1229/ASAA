@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCreateRequest } from "./useCreateRequest.js";
 import { Check, FilePlus2, RefreshCw, ShieldCheck } from "lucide-react";
 
 const STATUSES = ["Draft", "In Review", "Approved", "Retired"];
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Keep abbreviations such as "AI use case" as they are.
+const lowerFirst = label => (/^[A-Z]{2}/.test(label) ? label : label.toLowerCase());
 
 function FieldInput({ field, value, onChange }) {
   const label = field.required ? field.label : `${field.label} (optional)`;
@@ -43,7 +47,7 @@ function fromRecordData(spec, data) {
   return values;
 }
 
-export default function RegisterWorkspace({ name, types: typeKeys, api, claims = {}, connected, onChanged, renewals = false }) {
+export default function RegisterWorkspace({ name, types: typeKeys, api, claims = {}, connected, onChanged, renewals = false, createRequest = 0 }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const can = (type, action) => permissions.includes(`register:${type}:${action}`);
   const [catalogue, setCatalogue] = useState([]);
@@ -87,6 +91,8 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewals, connected, records, readable.join("|")]);
 
+  useCreateRequest(createRequest, spec && can(active, "write"), () => setForm({ mode: "create", base: {}, values: {} }));
+
   const run = async (path, method, body, message) => {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -121,7 +127,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} are versioned, reviewed by a second person and audited. They record governance information; they do not enforce it.</p></div>
       <div className="workforce-buttons">
         <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</button>
-        {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm({ mode: "create", base: {}, values: {} })}><FilePlus2 size={14} />New {spec.label.toLowerCase()}</button>}
+        {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm({ mode: "create", base: {}, values: {} })}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
       </div></div>
     {renewals && <section className="admin-records" aria-label="Upcoming renewals"><h3>Renewals due within 90 days (approved contracts)</h3>
       {!due.length ? <p className="field-help">No approved contract renews in the next 90 days.</p> : <ul>{due.map(r => <li key={r.id}><b>{r.code}</b> {r.title} - renews {r.renewal_date} ({r.days_until_renewal < 0 ? `${-r.days_until_renewal} days overdue` : `in ${r.days_until_renewal} days`})</li>)}</ul>}</section>}
@@ -134,7 +140,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
       <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All</option>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></label></div>
 
     {form && spec && <form className="admin-form" onSubmit={submitForm} aria-label={form.mode === "create" ? `New ${spec.label}` : `Edit ${spec.label}`}>
-      <h3>{form.mode === "create" ? `New ${spec.label.toLowerCase()}` : `Edit draft ${selected?.code}`}</h3>
+      <h3>{form.mode === "create" ? `New ${lowerFirst(spec.label)}` : `Edit draft ${selected?.code}`}</h3>
       {form.mode === "create" && baseField("code", "Code", "text", true)}
       {baseField("title", "Title", "text", true)}{baseField("summary", "Summary")}{baseField("review_due", "Review due", "date")}
       {spec.fields.map(f => <FieldInput key={f.name} field={f} value={form.values[f.name]} onChange={v => setForm(cur => ({ ...cur, values: { ...cur.values, [f.name]: v } }))} />)}

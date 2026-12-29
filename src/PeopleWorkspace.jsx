@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCreateRequest } from "./useCreateRequest.js";
+import { RecordSelect, employeeName, useOptions } from "./RecordSelect.jsx";
 import { Users, UserPlus, CalendarDays, ClipboardList, ShieldCheck, RefreshCw, CheckCircle2, AlertCircle, Laptop, LogOut } from "lucide-react";
 
 const today = () => new Date().toISOString().slice(0, 10);
+const unitName = row => row.name + " (" + row.unit_code + ")";
 const dateText = value => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 const statusClass = value => "status status-" + String(value || "unknown").toLowerCase().replaceAll(" ", "-");
 
-export default function PeopleWorkspace({ name, api, claims, connected, onChanged }) {
+export default function PeopleWorkspace({ name, api, claims, connected, onChanged, createRequest = 0 }) {
   const [data, setData] = useState({ employees: [], templates: [], assignments: [], leave: [], exits: [], assets: [] });
   const [balance, setBalance] = useState(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
@@ -26,6 +29,8 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
   const can = permission => permissions.includes(permission);
   const permissionKey = permissions.slice().sort().join("|");
 
+  const units = useOptions(api, "/api/v1/administration/units?status=Active", connected && ["People directory", "Employment lifecycle"].includes(name) && can("organization:structure:read"));
+
   const load = useCallback(async () => {
     if (!connected) return;
     setLoading(true);
@@ -33,7 +38,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
     const next = { employees: [], templates: [], assignments: [], leave: [], exits: [], assets: [] };
     const jobs = [];
     const employeeViews = ["People directory", "Employment lifecycle", "Onboarding", "Offboarding", "Leave management", "Employee assets"];
-    if (employeeViews.includes(name) && can("hr:employee:read")) jobs.push(["employees", "/api/v1/hr/employees"]);
+    if (employeeViews.includes(name) && can("hr:employee:read")) jobs.push(["employees", "/api/v1/hr/employees?limit=200"]);
     if (name === "Onboarding" && can("onboarding:read")) {
       jobs.push(["templates", "/api/v1/onboarding/templates"]);
       jobs.push(["assignments", "/api/v1/onboarding/assignments"]);
@@ -110,6 +115,38 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 'can' derives from 'permissions'
   }, [name, selectedEmployeeId, connected, permissionKey]);
 
+  useCreateRequest(createRequest, connected && !loading, () => document.querySelector(".people-form input, .people-form select")?.focus());
+
+  // A role is an employment record: create the person first, then record the role and department in their history.
+  const addEmployee = async event => {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    const role = (form.position_title || "").trim();
+    try {
+      const created = await apiRef.current("/api/v1/hr/employees", { method: "POST", body: JSON.stringify({
+        employee_code: form.employee_code || null, first_name: form.first_name, last_name: form.last_name,
+        work_email: form.work_email || null, employment_type: form.employment_type || "Employee", hire_date: form.hire_date || null
+      }) });
+      let roleError = "";
+      if (role || form.new_department_id) {
+        const started = !!form.hire_date && form.hire_date <= today();
+        try {
+          await apiRef.current("/api/v1/hr/employees/" + created.id + "/employment-records", { method: "POST", body: JSON.stringify({
+            position_title: role || null, department_id: form.new_department_id || null, employment_type: form.employment_type || "Employee",
+            status: started ? "Active" : "Preboarding", effective_from: started ? form.hire_date : today(), reason: "Initial role"
+          }) });
+        } catch (e) { roleError = e.message || "The role could not be saved."; }
+      }
+      setForm({});
+      setSelectedEmployeeId(created.id);
+      await load();
+      if (changedRef.current) await changedRef.current();
+      if (roleError) setError("The employee was created, but the role was not saved: " + roleError + " Add it under Employment lifecycle.");
+      else setNotice(role ? "Employee created with the role " + role + "." : "Employee record created.");
+    } catch (e) { setError(e.message || "The employee could not be created."); }
+    finally { setBusy(false); }
+  };
+
   const field = (key, label, type = "text", required = true) => (
     <label className="people-field" key={key}>{label}
       <input type={type} required={required} value={form[key] ?? ""} onChange={e => setForm(current => ({ ...current, [key]: e.target.value }))}/>
@@ -147,21 +184,19 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
     {name === "People directory" && <>
       <section className="people-panel">
         <PanelHeading icon={Users} title="Employee directory" subtitle="Authoritative employee records and current lifecycle state" count={data.employees.length}/>
-        {can("hr:employee:write") && <form className="people-form" onSubmit={e => submit(e, "/api/v1/hr/employees", "POST", {
-          employee_code: form.employee_code || null, first_name: form.first_name, last_name: form.last_name,
-          work_email: form.work_email || null, employment_type: form.employment_type || "Employee",
-          hire_date: form.hire_date || null
-        }, "Employee record created.")}>
+        {can("hr:employee:write") && <form className="people-form" aria-label="Add employee" onSubmit={addEmployee}>
           {field("employee_code", "Employee code", "text", false)}{field("first_name", "First name")}{field("last_name", "Last name")}
           {field("work_email", "Work email", "email", false)}{selectField("employment_type", "Employment type", ["Employee", "Contractor", "Intern", "Consultant"])}
           {field("hire_date", "Hire date", "date", false)}
+          {can("hr:employment:write") && <>{field("position_title", "Job role (optional)", "text", false)}
+            <label className="people-field">Department (optional)<RecordSelect rows={units} text={unitName} value={form.new_department_id || ""} onChange={value => setForm(current => ({ ...current, new_department_id: value }))} required={false} empty="No active departments yet"/></label></>}
           <button className="btn btn-primary" disabled={busy}><UserPlus size={14}/>Add employee</button>
         </form>}
         {editingEmployeeId && can("hr:employee:write") && (()=>{const selected=data.employees.find(x=>x.id===editingEmployeeId);return selected?<form className="people-form" onSubmit={e=>submit(e,"/api/v1/hr/employees/"+editingEmployeeId,"PATCH",{employee_code:form.employee_code??selected.employee_code,first_name:form.first_name,last_name:form.last_name,preferred_name:form.preferred_name||null,work_email:form.work_email||null,work_phone:form.work_phone||null},"Employee profile updated.")}><h3>Edit employee profile</h3>{field("employee_code","Employee code","text",false)}{field("first_name","First name")}{field("last_name","Last name")}{field("preferred_name","Preferred name","text",false)}{field("work_email","Work email","email",false)}{field("work_phone","Work phone","text",false)}<button className="btn btn-primary" disabled={busy}>Save profile</button><button type="button" className="btn btn-quiet" onClick={()=>{setEditingEmployeeId("");setForm({});}}>Cancel</button></form>:null})()}
         {!can("hr:employee:read") ? <Empty icon={ShieldCheck} title="Directory access not granted" text="This session does not include hr:employee:read."/> :
           <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="people-table"><thead><tr><th>Employee</th><th>Code</th><th>Employment</th><th>Hire date</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             {data.employees.map(item => <tr key={item.id}><td><b>{item.first_name} {item.last_name}</b><small>{item.work_email || "No work email"}</small></td><td>{item.employee_code || "—"}</td><td>{item.employment_type}</td><td>{dateText(item.hire_date)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{can("hr:employee:write")&&<button className="btn btn-quiet" onClick={()=>{setEditingEmployeeId(item.id);setForm({employee_code:item.employee_code||"",first_name:item.first_name,last_name:item.last_name,preferred_name:item.preferred_name||"",work_email:item.work_email||"",work_phone:item.work_phone||""});}}>Edit</button>}</td></tr>)}
-          </tbody></table>{!data.employees.length && <Empty icon={Users} title="No employee records" text="Create an employee record when authorized and supported by the approved HR process."/>}</div>}
+          </tbody></table>{!data.employees.length && <Empty icon={Users} title="No employee records" text={can("hr:employee:write") ? "Fill in the form above and select Add employee." : "Your account can view employees but not create them."}/>}</div>}
       </section>
       {can("hr:document:read") && <section className="people-panel">
         <PanelHeading icon={ShieldCheck} title="Employee documents" subtitle="Registered document references with classification. File contents are never stored or shown here." count={documents.length}/>
@@ -186,6 +221,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
       <section className="people-panel">
         <PanelHeading icon={Users} title="Employment lifecycle" subtitle="Effective-dated employment history and controlled status transitions"/>
         {can("hr:employee:read") && <EmployeePicker employees={data.employees} value={selectedEmployeeId} onChange={setSelectedEmployeeId}/>}
+        {!employee && !loading && can("hr:employee:read") && !data.employees.length && <Empty icon={Users} title="No employees yet" text="Add an employee in People directory first."/>}
         {employee && <div className="people-employee-card"><div><b>{employee.first_name} {employee.last_name}</b><small>{employee.employee_code || employee.id} · {employee.employment_type}</small></div><span className={statusClass(employee.status)}>{employee.status}</span></div>}
         {employee && can("hr:employee:lifecycle") && <form className="people-form" onSubmit={e => submit(e, "/api/v1/hr/employees/" + employee.id + "/lifecycle", "POST", {
           status: form.status, effective_from: form.effective_from || today(), reason: form.reason
@@ -201,8 +237,8 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
           status: form.record_status || "Active", effective_from: form.record_effective_from || today(),
           effective_to: form.record_effective_to || null, reason: form.record_reason || null
         }, "Employment record added to history.")}>
-          <h3>Add employment record</h3>{field("department_id", "Department (organization unit ID)", "text", false)}{field("position_title", "Position title", "text", false)}
-          {field("manager_employee_id", "Manager employee ID", "text", false)}{field("work_location", "Work location", "text", false)}
+          <h3>Add employment record</h3><label className="people-field">Department<RecordSelect rows={units} text={unitName} value={form.department_id || ""} onChange={value => setForm(current => ({ ...current, department_id: value }))} required={false} empty="No active departments yet"/></label>{field("position_title", "Position title", "text", false)}
+          <label className="people-field">Manager<RecordSelect rows={can("hr:employee:read") ? data.employees.filter(x => x.id !== employee.id) : null} text={employeeName} value={form.manager_employee_id || ""} onChange={value => setForm(current => ({ ...current, manager_employee_id: value }))} required={false} empty="No other employees yet"/></label>{field("work_location", "Work location", "text", false)}
           <label className="people-field">Employment type<select value={form.record_employment_type || employee.employment_type} onChange={e => setForm(current => ({ ...current, record_employment_type: e.target.value }))}>{["Employee","Contractor","Intern","Consultant"].map(v=><option key={v}>{v}</option>)}</select></label>
           <label className="people-field">Record status<select value={form.record_status || "Active"} onChange={e => setForm(current => ({ ...current, record_status: e.target.value }))}>{["Preboarding","Active","On Leave","Suspended"].map(v=><option key={v}>{v}</option>)}</select></label>
           {field("record_effective_from", "Effective from", "date", false)}{field("record_effective_to", "Effective to", "date", false)}{field("record_reason", "Reason", "text", false)}
@@ -286,6 +322,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
       <section className="people-panel">
         <PanelHeading icon={Laptop} title="Employee assets" subtitle="Issue and return records are part of the offboarding control chain"/>
         {can("hr:employee:read") && <EmployeePicker employees={data.employees} value={selectedEmployeeId} onChange={setSelectedEmployeeId}/>}
+        {!employee && !loading && can("hr:employee:read") && !data.employees.length && <Empty icon={Users} title="No employees yet" text="Add an employee in People directory first."/>}
         {employee && <div className="people-employee-card"><b>{employee.first_name} {employee.last_name}</b><span>{employee.employee_code || employee.id}</span></div>}
         {employee && can("hr:asset:write") && <form className="people-form" onSubmit={e => submit(e, "/api/v1/hr/employees/" + employee.id + "/assets", "POST", {
           asset_reference: form.asset_reference, asset_type: form.asset_type, issued_on: form.issued_on || today(), condition_on_issue: form.condition_on_issue || null
