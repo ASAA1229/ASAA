@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
+from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
 from asaa_governance.scope import AccessScope, require_scoped_permission
@@ -223,7 +224,7 @@ def create_exit_case(employee_id: str, payload: EmployeeExitCreate, db: Db,
     employee = employee_or_404(db, employee_id, principal.organization_id)
     if employee.status in {"Inactive", "Offboarding"}:
         raise HTTPException(status_code=409, detail={"code": "employee_exit_already_started_or_complete"})
-    if payload.planned_last_day < date.today():
+    if payload.planned_last_day < business_today(db, principal.organization_id):
         raise HTTPException(status_code=422, detail={"code": "planned_last_day_in_past"})
     existing = db.scalar(select(EmployeeExitCase.id).where(
         EmployeeExitCase.organization_id == principal.organization_id,
@@ -327,7 +328,8 @@ def complete_exit_case(case_id: str, db: Db,
         raise HTTPException(status_code=404, detail="Exit case not found")
     if case.status != "Open":
         raise HTTPException(status_code=409, detail={"code": "exit_case_not_open"})
-    if date.today() < case.planned_last_day:
+    on = business_today(db, principal.organization_id)
+    if on < case.planned_last_day:
         raise HTTPException(status_code=409, detail={"code": "planned_last_day_not_reached"})
     if case.checklist_assignment_id:
         required_tasks = db.scalars(select(OnboardingTask).where(
@@ -354,14 +356,14 @@ def complete_exit_case(case_id: str, db: Db,
         EmploymentRecord.organization_id == principal.organization_id,
         EmploymentRecord.employee_id == employee.id,
     ).order_by(EmploymentRecord.effective_from.desc()).limit(1))
-    if latest and date.today() < latest.effective_from:
+    if latest and on < latest.effective_from:
         raise HTTPException(status_code=409, detail={"code": "exit_history_effective_date_conflict"})
-    if latest and latest.effective_from == date.today():
+    if latest and latest.effective_from == on:
         latest.status = "Inactive"
         latest.reason = "Offboarding completed"
     else:
         if latest and latest.effective_to is None:
-            latest.effective_to = date.today() - timedelta(days=1)
+            latest.effective_to = on - timedelta(days=1)
         history = EmploymentRecord(
             organization_id=principal.organization_id, employee_id=employee.id,
             department_id=latest.department_id if latest else None,
@@ -369,7 +371,7 @@ def complete_exit_case(case_id: str, db: Db,
             manager_employee_id=latest.manager_employee_id if latest else None,
             work_location=latest.work_location if latest else None,
             employment_type=latest.employment_type if latest else employee.employment_type,
-            status="Inactive", effective_from=date.today(),
+            status="Inactive", effective_from=on,
             reason="Offboarding completed", created_by=principal.subject,
         )
         db.add(history)
@@ -470,7 +472,7 @@ def cancel_leave_request(request_id: str, payload: LeaveRequestCancel, db: Db,
         raise HTTPException(status_code=403, detail={"code": "only_requester_or_reviewer_can_cancel"})
     if row.status not in {"Submitted", "Approved"}:
         raise HTTPException(status_code=409, detail={"code": "leave_request_not_cancellable", "current_status": row.status})
-    if row.status == "Approved" and row.start_date <= date.today():
+    if row.status == "Approved" and row.start_date <= business_today(db, principal.organization_id):
         raise HTTPException(status_code=409, detail={"code": "leave_already_started"})
     previous = row.status
     row.status = "Cancelled"

@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Check, Clock3, Plus, Receipt, Send, ShieldCheck, X } from "lucide-react";
+import { plusDays, today } from "./timeZones.js";
+import { useCreateRequest } from "./useCreateRequest.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
-const weekLater = () => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10); };
+const weekLater = () => plusDays(7);
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 const blankEntry = () => ({ work_date: today(), project_reference: "", task_reference: "", description: "", hours: "8.00", billable: false });
 
@@ -14,6 +15,7 @@ export default function WorkforceFinanceWorkspace({ kind, records = [], api, cla
   const canReview = permissions.includes(isTime ? "tms:timesheet:review" : "expense:claim:review") && permissions.includes(isTime ? "tms:timesheet:read:all" : "expense:claim:read:all");
   const canReimburse = !isTime && permissions.includes("expense:claim:reimburse") && permissions.includes("expense:claim:read:all");
   const [creating, setCreating] = useState(false);
+  useCreateRequest({ timesheet: () => setCreating(true) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -79,7 +81,7 @@ export default function WorkforceFinanceWorkspace({ kind, records = [], api, cla
       </div>
       <div className="workforce-summary"><div><small>Total records</small><b>{records.length}</b></div><div><small>Draft / rejected</small><b>{records.filter(row => ["Draft", "Rejected"].includes(row.status)).length}</b></div><div><small>Submitted</small><b>{submitted}</b></div><div><small>{isTime ? "Approved" : "Approved / reimbursed"}</small><b>{isTime ? approved : records.filter(row => ["Approved", "Reimbursement Recorded"].includes(row.status)).length}</b></div></div>
       {error && <div className="notice">{error}</div>}{notice && <div className="workforce-success"><Check size={15}/>{notice}</div>}
-      {creating && <form className="workforce-form" onSubmit={create}>
+      {creating && <form className="workforce-form" aria-label={isTime ? "New timesheet" : "New expense claim"} onSubmit={create}>
         <div className="workforce-form-head"><div><h3>{isTime ? "Create timesheet" : "Create expense claim"}</h3><p>New records are saved as Draft. Submission is a separate workflow step.</p></div><button type="button" className="icon-btn" aria-label="Close form" onClick={closeForm}><X size={16}/></button></div>
         {isTime ? <>
           <div className="workforce-fields">

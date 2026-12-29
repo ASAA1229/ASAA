@@ -35,16 +35,27 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 - The 41 Implemented rows in the capability register, including the general ledger.
 - Load and spike runs of the API.
 
-### Tested in a real browser on 2026-12-29, waiting for release
+### Tested in a real browser on 2026-12-29, released the same day
 
-Run against a local copy with temporary data and three separate test users, at 1280 px and 375 px. Not yet confirmed on the live site.
+Run against a local copy with temporary data and three separate test users, at 1280 px and 375 px. Released to `main` as `d78ffd40`. The owner confirmed on the live site that adding an employee works and that Payables and Receivables load; the full workflows have not been repeated there.
 
 - People: add an employee with a job role and department, promotion, onboarding, leave, shift, roster and asset.
 - Payables: supplier, purchase request, purchase order, goods receipt, supplier invoice, match, approval, payment batch and recorded payment.
 - Receivables: customer, invoice, receipt, allocation, credit note, debit note, refund, dispute, statement and ageing.
 - Fixed: the receipts list returned a server error as soon as one receipt had nothing allocated to it.
 
-Two settings are needed before these work fully on the live site: the organization time zone (ageing reports) and `ASAA_AP_AP_MATCH_TOLERANCE_AMOUNT` (supplier invoice matching). Payment batches and refunds each need three different people.
+`ASAA_AP_AP_MATCH_TOLERANCE_AMOUNT` is set to 0.00 on the live server (2026-12-29), so a supplier invoice must match its order exactly. The organization time zone still has to be saved under Organization & entities before ageing reports work. Payment batches and refunds each need three different people.
+
+### Per-page creation and time zones, waiting for release
+
+- "Create new" offers only the records of the current page. HR pages add the other HR records, the overview lists everything by area, and pages with nothing to create have no button. What the account may not use is left out.
+- New forms for services and client engagements, which the API already supported; projects need an engagement.
+- Employees can have their own time zone, suggested from the work location (migration `0036`). It decides the attendance day; without one the organization's zone applies. Only known zones are accepted.
+- The organization profile proposes a time zone. Editing a saved profile was refused by the server because unknown fields were sent; fixed.
+- Editing a second employee without an employee code caused a server error; fixed.
+- Forms used the UTC date, which is the previous day in India before 05:30; they now use the local date, and HR date checks use the organization's.
+- Calendar & meetings has a call planner, and meeting records store a start time, length and zone.
+- Links in organization invitation e-mails now complete sign-in to the right organization.
 
 ### Implemented, testing pending
 

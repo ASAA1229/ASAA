@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
 import { Check, FilePlus2, RefreshCw, ShieldCheck } from "lucide-react";
+import { clockIn, deviceZone, instantAt, today } from "./timeZones.js";
+import ZoneSelect from "./ZoneSelect.jsx";
 
 const STATUSES = ["Draft", "In Review", "Approved", "Retired"];
-const today = () => new Date().toISOString().slice(0, 10);
 
 // Keep abbreviations such as "AI use case" as they are.
 const lowerFirst = label => (/^[A-Z]{2}/.test(label) ? label : label.toLowerCase());
@@ -14,13 +15,14 @@ function FieldInput({ field, value, onChange }) {
     return <label>{label}<select value={value ?? ""} required={field.required} onChange={e => onChange(e.target.value)}>
       <option value="">Select...</option>{field.choices.map(c => <option key={c}>{c}</option>)}</select></label>;
   }
+  if (field.kind === "timezone") return <label>{label}<ZoneSelect value={value} required={field.required} onChange={onChange} /></label>;
   if (field.kind === "bool") {
     return <label className="admin-checkbox"><input type="checkbox" checked={!!value} onChange={e => onChange(e.target.checked)} />{field.label}</label>;
   }
   if (field.kind === "transitions") {
     return <label>{label}<textarea rows={5} required={field.required} value={value ?? ""} placeholder='[{"from":"Draft","to":"Review","action":"submit"}]' onChange={e => onChange(e.target.value)} /></label>;
   }
-  const type = field.kind === "date" ? "date" : field.kind === "int" ? "number" : "text";
+  const type = field.kind === "date" || field.kind === "time" ? field.kind : field.kind === "int" ? "number" : "text";
   const pattern = field.kind === "money" ? "[0-9]+(\\.[0-9]{1,2})?" : field.kind === "currency" ? "[A-Z]{3}" : undefined;
   return <label>{label}<input type={type} pattern={pattern} inputMode={field.kind === "money" ? "decimal" : undefined} required={field.required} value={value ?? ""} onChange={e => onChange(e.target.value)} /></label>;
 }
@@ -47,7 +49,18 @@ function fromRecordData(spec, data) {
   return values;
 }
 
-export default function RegisterWorkspace({ name, types: typeKeys, api, claims = {}, connected, onChanged, renewals = false, createRequest = 0 }) {
+/** An empty form. A meeting starts with the time zone of this device. */
+const blankRecord = type => ({ mode: "create", base: {}, values: type === "meeting" ? { time_zone: deviceZone() } : {} });
+
+/** A meeting's start on this device's clock, or empty when the record has no time and zone. */
+function startHere(data) {
+  const instant = instantAt(data?.meeting_date, data?.start_time, data?.time_zone);
+  if (!instant) return "";
+  const here = clockIn(deviceZone(), instant);
+  return `${here.weekday} ${here.date}, ${here.time}`;
+}
+
+export default function RegisterWorkspace({ name, types: typeKeys, api, claims = {}, connected, onChanged, renewals = false }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const can = (type, action) => permissions.includes(`register:${type}:${action}`);
   const [catalogue, setCatalogue] = useState([]);
@@ -91,7 +104,8 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewals, connected, records, readable.join("|")]);
 
-  useCreateRequest(createRequest, spec && can(active, "write"), () => setForm({ mode: "create", base: {}, values: {} }));
+  const show = type => { if (type !== active) { setActive(type); setSelectedId(""); setForm(null); setRecords([]); } };
+  useCreateRequest(Object.fromEntries(typeKeys.map(type => [`register:${type}`, () => { show(type); setForm(blankRecord(type)); }])), catalogue.length > 0);
 
   const run = async (path, method, body, message) => {
     setBusy(true); setError(""); setNotice("");
@@ -127,12 +141,12 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} are versioned, reviewed by a second person and audited. They record governance information; they do not enforce it.</p></div>
       <div className="workforce-buttons">
         <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</button>
-        {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm({ mode: "create", base: {}, values: {} })}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
+        {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm(blankRecord(active))}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
       </div></div>
     {renewals && <section className="admin-records" aria-label="Upcoming renewals"><h3>Renewals due within 90 days (approved contracts)</h3>
       {!due.length ? <p className="field-help">No approved contract renews in the next 90 days.</p> : <ul>{due.map(r => <li key={r.id}><b>{r.code}</b> {r.title} - renews {r.renewal_date} ({r.days_until_renewal < 0 ? `${-r.days_until_renewal} days overdue` : `in ${r.days_until_renewal} days`})</li>)}</ul>}</section>}
     {typeKeys.length > 1 && <div className="module-tabbar" role="tablist" aria-label="Register type">{typeKeys.map(k => <button key={k} role="tab" aria-selected={active === k} className={active === k ? "selected" : ""} disabled={!can(k, "read")}
-      onClick={() => { setActive(k); setSelectedId(""); setForm(null); setRecords([]); }}>{catalogue.find(t => t.key === k)?.plural || k}</button>)}</div>}
+      onClick={() => show(k)}>{catalogue.find(t => t.key === k)?.plural || k}</button>)}</div>}
     {error && <div className="notice" role="alert">{error}</div>}
     {notice && <div className="admin-success" role="status"><Check size={15} />{notice}</div>}
     {summary && <div className="module-status-strip" aria-label="Status summary">{STATUSES.map(s => <span key={s}><b>{summary.by_status[s]}</b> {s}</span>)}<span><b>{summary.review_overdue}</b> review overdue</span></div>}
@@ -159,6 +173,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
       <h3>{selected.code} - {selected.title} (revision {selected.revision}, {selected.status})</h3>
       {selected.summary && <p>{selected.summary}</p>}
       <dl className="admin-detail-grid">{spec.fields.map(f => <div key={f.name}><dt>{f.label}</dt><dd>{selected.data?.[f.name] === undefined ? "-" : typeof selected.data[f.name] === "object" ? JSON.stringify(selected.data[f.name]) : String(selected.data[f.name])}</dd></div>)}
+        {startHere(selected.data) && <div><dt>Starts in your time zone</dt><dd>{startHere(selected.data)}</dd></div>}
         <div><dt>Created by</dt><dd>{selected.created_by}</dd></div><div><dt>Reviewed by</dt><dd>{selected.reviewed_by || "-"}</dd></div>{selected.review_reason && <div><dt>Review note</dt><dd>{selected.review_reason}</dd></div>}</dl>
       <div className="admin-review-controls">
         {selected.status === "Draft" && can(active, "write") && <><button className="btn btn-quiet" onClick={() => setForm({ mode: "edit", base: { title: selected.title, summary: selected.summary || "", review_due: selected.review_due || "" }, values: fromRecordData(spec, selected.data) })}>Edit draft</button>

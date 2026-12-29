@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
-from asaa_ap.org_time import org_today, org_today_or_none
+from asaa_ap.org_time import local_today, org_today, org_today_or_none
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
 from asaa_attendance.models import AttendanceCorrection, AttendancePolicy, AttendanceRecord, Holiday, RosterAssignment, Shift
@@ -322,7 +322,8 @@ def clock_in(db: Db, principal: Annotated[Principal, Depends(require_permission(
                                                    AttendanceRecord.clock_out.is_(None)).limit(1)):
         raise HTTPException(status_code=409, detail={"code": "already_clocked_in"})
     stamp = now()
-    work_date = org_today(db, principal.organization_id, stamp)
+    # The day belongs to the place the person works in; without a zone of their own the organization's day applies.
+    work_date = local_today(employee.time_zone, None, stamp) or org_today(db, principal.organization_id, stamp)
     row = AttendanceRecord(organization_id=principal.organization_id, employee_id=employee_id, work_date=work_date, clock_in=stamp, source="self")
     db.add(row)
     db.flush()
@@ -477,11 +478,13 @@ def summary(db: Db, principal: Annotated[Principal, Depends(require_permission("
             b["overtime_pending_minutes"] += r.overtime_minutes
         elif r.overtime_status == "Approved":
             b["overtime_approved_minutes"] += r.overtime_minutes
+    zones = {key: zone for key, zone in db.execute(select(Employee.id, Employee.time_zone).where(Employee.organization_id == org, Employee.time_zone.is_not(None)))} if rosters else {}
     for a in rosters:
+        local = local_today(zones.get(a.employee_id), today)
         b = bucket(a.employee_id)
         b["rostered_days"] += 1
         on_leave = any(l.employee_id == a.employee_id and l.start_date <= a.work_date <= l.end_date for l in leaves)
-        if (a.employee_id, a.work_date) not in present and a.work_date not in holidays and not on_leave and today is not None and a.work_date < today:
+        if (a.employee_id, a.work_date) not in present and a.work_date not in holidays and not on_leave and local is not None and a.work_date < local:
             b["days_without_attendance"] += 1
     return {"date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "generated_at": now().isoformat(),
             "sources": ["att_records", "att_roster_assignments", "att_holidays", "hr_leave_requests"], "overtime_policy": dump_policy(db.scalar(select(AttendancePolicy).where(AttendancePolicy.organization_id == org)))["status"],

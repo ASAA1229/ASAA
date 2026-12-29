@@ -20,6 +20,17 @@ export function shouldResumeSso() {
   return !params.has("code") && !params.has("error");
 }
 
+/** Read an organization invitation from the address (the link in the invitation e-mail) and remove it, so it is used once. */
+export function takeInvitation() {
+  const url = new URL(window.location.href);
+  const invitation = url.searchParams.get("invitation");
+  const organization = url.searchParams.get("organization");
+  if (!invitation || !organization) return null;
+  for (const name of ["invitation", "organization", "organization_name"]) url.searchParams.delete(name);
+  window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+  return { invitation, organization };
+}
+
 // Display profile from the last verified ID token. Held in memory only, like the access token.
 let ssoProfile = null;
 export function getSsoProfile() { return ssoProfile; }
@@ -80,7 +91,7 @@ async function discovery() {
 
 export const isSsoConfigured = Boolean(AUTHORITY && CLIENT_ID);
 
-export async function startSsoSignIn({ silent = false } = {}) {
+export async function startSsoSignIn({ silent = false, invitation = null } = {}) {
   const metadata = await discovery();
   const state = randomString();
   const nonce = randomString();
@@ -102,6 +113,10 @@ export async function startSsoSignIn({ silent = false } = {}) {
   url.searchParams.set("code_challenge", codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");
   if (silent) url.searchParams.set("prompt", "none");
+  if (invitation) {
+    url.searchParams.set("invitation", invitation.invitation);
+    url.searchParams.set("organization", invitation.organization);
+  }
   window.location.assign(url.toString());
 }
 

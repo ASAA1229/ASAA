@@ -896,7 +896,7 @@
       "story_refs": [],
       "state": "partial",
       "release_scope": "p2_expansion",
-      "notes": "Record-keeping register (meeting): owned, versioned, reviewed, audited records with per-register permissions. The domain workflow this workspace names (for example scheduling, pipelines, stages, analytics) is NOT implemented."
+      "notes": "Call planner: converts a call time to the time zone of every employee and lists the hours inside working hours everywhere. Record-keeping register (meeting) with start time, length and time zone: owned, versioned, reviewed, audited records with per-register permissions. Invitations, reminders and synchronisation with an external calendar are NOT implemented."
     },
     {
       "name": "Forms & service requests",
