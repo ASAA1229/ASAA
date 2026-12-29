@@ -27,6 +27,7 @@ from asaa_identity.models import IdentitySubjectLink, IdentitySyncJob
 from asaa_identity.provider import (AuthenticationProviderError, IdentityProvider, PermanentProviderError, ProviderError,
                                     ProviderUserNotFound, TransientProviderError, UserAttributes)
 from asaa_ap.observability import redact
+from asaa_identity.runner import wake
 from asaa_people.models import Employee
 
 log = logging.getLogger("asaa.identity_sync")
@@ -99,6 +100,7 @@ def enqueue(db: Session, organization_id: str, subject: str, operation: str, rea
                           idempotency_key=f"{operation}:{subject}:{now.isoformat()}:{reason}")
     db.add(job)
     db.flush()
+    wake()
     return job
 
 
@@ -293,6 +295,8 @@ def reconcile(db: Session, provider: IdentityProvider, organization_id: str, now
                 drifts.append({"subject": subject, "kind": "disabled_in_provider_but_should_be_active"}); repairs[subject] = "mover"
             if have.provider_id and _looks_like_uuid(subject) and have.provider_id.lower() != subject.lower():
                 drifts.append({"subject": subject, "kind": "provider_id_differs_from_subject"})
+            if not provider.manages_entitlements:
+                continue
             missing, extra = sorted(want.entitlements - have.entitlements), sorted(have.entitlements - want.entitlements)
             if missing:
                 drifts.append({"subject": subject, "kind": "entitlement_missing", "entitlements": missing}); repairs[subject] = "mover"

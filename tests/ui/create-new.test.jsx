@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it } from "vitest";
 import App from "../../src/App.jsx";
 import { CREATE_OPTIONS, createSections } from "../../src/createOptions.js";
+import { canOpen } from "../../src/pageAccess.js";
 import { MODULE_GROUPS } from "../../src/workspaces/registry.js";
 import { axeViolations, makeToken, mockApi } from "./helpers.js";
 
@@ -37,6 +38,10 @@ describe("Create new choices", () => {
     expect(createSections("AR · Receivables", undefined)).toEqual([]);
   });
 
+  it("opens a page that the menu shows for the same permissions", () => {
+    for (const option of CREATE_OPTIONS) expect(canOpen(option.on[0], { permissions: option.needs }), `${option.key}: ${option.on[0]}`).toBe(true);
+  });
+
   it("lists every choice once on the overview, and names only pages that exist", () => {
     expect(labels("Overview")).toHaveLength(CREATE_OPTIONS.length);
     expect(new Set(CREATE_OPTIONS.map(option => option.key)).size).toBe(CREATE_OPTIONS.length);
@@ -54,6 +59,8 @@ describe("Create new button", () => {
   const connect = async permissions => {
     // Lists are empty, not refused: a register opens its form after its list has loaded.
     mockApi(new Proxy({ "GET /health": { status: "ok" }, "GET /api/v1/registers/types": CATALOGUE,
+      "GET /api/v1/my/profile": { linked: true, name: "TEST DATA" }, "GET /api/v1/my/leave": { balances: [], requests: [] },
+      "GET /api/v1/access/roles": { automation: false, roles: [] }, "GET /api/v1/access/email-domain": { domain: null, address_format: "first.last", active: false },
       "GET /api/v1/delivery/dashboard": { task_status: {}, pending_approvals: {}, workload: [], overdue_tasks: [], projects: [] } }, {
       get: (routes, route) => (route in routes ? routes[route] : String(route).endsWith("/summary") ? { by_status: {}, review_overdue: 0 } : String(route).startsWith("GET ") ? [] : undefined)
     }));

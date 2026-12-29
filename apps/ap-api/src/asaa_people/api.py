@@ -11,6 +11,7 @@ from asaa_ap.models import AuditEvent
 from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
 from asaa_governance.scope import AccessScope, require_scoped_permission
+from asaa_identity.email_domain import work_email_for
 from asaa_people.scoping import employee_clause, payroll_entry_clause, payroll_run_clause
 from asaa_people.models import (
     Employee, EmploymentRecord, OnboardingTemplate, OnboardingTaskTemplate,
@@ -67,8 +68,10 @@ def create_employee(payload: EmployeeCreate, db: Db,
         ))
         if duplicate:
             raise HTTPException(status_code=409, detail={"code": "employee_code_exists"})
+    values = payload.model_dump()
+    values["work_email"] = work_email_for(db, principal.organization_id, payload.first_name, payload.last_name, payload.work_email)
     row = Employee(
-        organization_id=principal.organization_id, **payload.model_dump(),
+        organization_id=principal.organization_id, **values,
         status="Preboarding", created_by=principal.subject,
     )
     db.add(row)

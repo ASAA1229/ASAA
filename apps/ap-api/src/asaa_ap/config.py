@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     keycloak_base_group_roles: list[str] = Field(default=[], validation_alias="ASAA_IDENTITY_KEYCLOAK_BASE_GROUP_ROLES")
     # Groups are never created by identity sync unless this is set; entitlement groups must exist (and carry no role mappings).
     keycloak_create_groups: bool = Field(default=False, validation_alias="ASAA_IDENTITY_KEYCLOAK_CREATE_GROUPS")
+    # Auth0 adapter (ASAA_AP_IDENTITY_PROVIDER=auth0): sends invitations for approved access requests and removes leavers. Off by default.
+    auth0_domain: str | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_DOMAIN")
+    auth0_client_id: str | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_CLIENT_ID")
+    auth0_client_secret: SecretStr | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_CLIENT_SECRET")
+    auth0_organization_id: str | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_ORGANIZATION_ID")
+    auth0_portal_client_id: str | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_PORTAL_CLIENT_ID")
+    # Optional: the one login connection an invitation accepts (for example Google). Unset = any connection of the organization.
+    auth0_connection_id: str | None = Field(default=None, validation_alias="ASAA_IDENTITY_AUTH0_CONNECTION_ID")
     # Directory written by scripts/backup_restore.py scheduled (read-only status view). Unset = backup status not configured.
     backup_dir: str | None = None
     # Owner policy values (D1.17). Unset = "policy not configured": backup freshness / restore time are reported but never judged against an assumed target.

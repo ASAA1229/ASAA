@@ -21,6 +21,30 @@
       "notes": ""
     },
     {
+      "name": "My work",
+      "category": "Workspace",
+      "requirement_refs": [
+        "REQUIREMENTS section 1 (product outcome), section 3J",
+        "REQUIREMENTS section 10 (first release scope)"
+      ],
+      "story_refs": [],
+      "state": "functional",
+      "release_scope": "first_release_p0_p1",
+      "notes": "Own employee record, leave requests and balances: API /api/v1/my. Needs the sign-in to be linked to an employee record."
+    },
+    {
+      "name": "My team",
+      "category": "Workspace",
+      "requirement_refs": [
+        "REQUIREMENTS section 1 (product outcome), section 3J",
+        "REQUIREMENTS section 10 (first release scope)"
+      ],
+      "story_refs": [],
+      "state": "functional",
+      "release_scope": "first_release_p0_p1",
+      "notes": "Direct reports with leave, timesheet and expense decisions: API /api/v1/team."
+    },
+    {
       "name": "Organization & entities",
       "category": "Governance & Organization",
       "requirement_refs": [
@@ -207,6 +231,18 @@
       "state": "functional",
       "release_scope": "first_release_p0_p1",
       "notes": "Read-only audit events view with action/actor/entity/outcome filters and paging over GET /api/v1/ap/audit-events (audit:read)."
+    },
+    {
+      "name": "Logins & roles",
+      "category": "People & Workforce",
+      "requirement_refs": [
+        "REQUIREMENTS section 3C",
+        "REQUIREMENTS section 10 (first release scope)"
+      ],
+      "story_refs": [],
+      "state": "functional",
+      "release_scope": "first_release_p0_p1",
+      "notes": "Access requests, owner approval, Auth0 invitations (off until configured) and the company e-mail domain (paused): API /api/v1/access."
     },
     {
       "name": "People directory",

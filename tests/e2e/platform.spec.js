@@ -37,10 +37,10 @@ test.describe("shared platform workspaces (live API)", () => {
     await expectAccessible(page, "audit trail");
   });
 
-  test("audit trail is refused without audit:read", async ({ page }) => {
+  test("audit trail is not shown and is refused by the API without audit:read", async ({ page, request }) => {
     await signIn(page, "reader");
-    await openNav(page, "Audit trail");
-    await expect(page.getByText("Access not granted")).toBeVisible();
+    await expect(page.locator("nav").getByRole("button", { name: "Audit trail" })).toHaveCount(0);
+    expect((await request.get(`${API}/api/v1/ap/audit-events`, { headers: { Authorization: `Bearer ${tokens().reader}` } })).status()).toBe(403);
   });
 
   test("reports show per-currency, permission-filtered sections with lineage", async ({ page }) => {

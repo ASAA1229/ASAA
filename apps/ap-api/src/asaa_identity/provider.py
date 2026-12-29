@@ -54,6 +54,9 @@ class UserAttributes:
 
 
 class IdentityProvider(ABC):
+    # False when permissions come from the provider's own roles: reconciliation then does not compare entitlements.
+    manages_entitlements = True
+
     @abstractmethod
     def upsert_user(self, subject: str, attributes: UserAttributes, active: bool) -> "str | None":
         """Create or update the user. May return the provider's own id for the user (audit and reconciliation)."""

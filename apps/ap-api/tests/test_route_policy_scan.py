@@ -14,7 +14,13 @@ PER_REGISTER = "/api/v1/registers"
 SERVICE_AUDITED = {"/api/v1/ap/suppliers", "/api/v1/ap/suppliers/{supplier_id}", "/api/v1/ap/suppliers/{supplier_id}/status", "/api/v1/ar/customers",
                    "/api/v1/ar/customers/{customer_id}", "/api/v1/ar/customers/{customer_id}/status", "/api/v1/ar/invoices", "/api/v1/ar/invoices/{invoice_id}", "/api/v1/ar/invoices/{invoice_id}/issue", "/api/v1/ar/receipts",
                    "/api/v1/ar/receipts/{receipt_id}/allocations", "/api/v1/identity-sync/process", "/api/v1/identity-sync/reconcile",
-                   "/api/v1/notifications/process"}
+                   "/api/v1/notifications/process",
+                   # Own and team records: these call the HR, timesheet and expense functions, which write the audit record.
+                   "/api/v1/my/leave-requests", "/api/v1/my/leave-requests/{request_id}/cancel", "/api/v1/team/leave-requests/{request_id}/review",
+                   "/api/v1/team/timesheets/{timesheet_id}/review", "/api/v1/team/expenses/{claim_id}/review",
+                   # Access requests: record() writes it.
+                   "/api/v1/access/requests", "/api/v1/access/requests/{request_id}/review", "/api/v1/access/requests/{request_id}/withdraw",
+                   "/api/v1/access/requests/{request_id}/retry", "/api/v1/access/requests/{request_id}/remove"}
 
 
 def _dependencies(dependant):

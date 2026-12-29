@@ -38,7 +38,7 @@ def test_oidc_settings_select_the_authorization_code_scheme_and_stay_public():
                           docs_oidc_token_url="http://127.0.0.1:8280/realms/asaa/protocol/openid-connect/token", docs_oidc_client_id="asaa-api-docs")
     scheme = security.build_bearer_scheme(configured)
     assert isinstance(scheme, OAuth2AuthorizationCodeBearer) and scheme.auto_error is False
-    assert "secret" not in repr(configured.model_dump()).lower().replace("keycloak_client_secret", "")
+    assert "secret" not in repr(configured.model_dump()).lower().replace("keycloak_client_secret", "").replace("auth0_client_secret", "")
 
 
 def test_docs_oidc_urls_must_be_https_off_loopback():
