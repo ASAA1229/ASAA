@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useCreateRequest } from "./useCreateRequest.js";
 import { ArrowDownLeft, Check, FileText, Plus, Receipt, Send, Wallet, X } from "lucide-react";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -6,12 +7,13 @@ const plusDays = days => { const d = new Date(); d.setDate(d.getDate() + days); 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 const blankLine = () => ({ description: "", quantity: "1", unit_price: "", tax_amount: "0.00" });
 
-export default function ReceivablesWorkspace({ customers = [], invoices = [], receipts = [], api, claims = {}, onChanged, onAddCustomer }) {
+export default function ReceivablesWorkspace({ customers = [], invoices = [], receipts = [], api, claims = {}, onChanged, onAddCustomer, createRequest = 0 }) {
   const permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
   const canInvoice = permissions.includes("ar:invoice:write");
   const canIssue = permissions.includes("ar:invoice:issue");
   const canReceipt = permissions.includes("ar:receipt:write");
   const [mode, setMode] = useState("");
+  useCreateRequest(createRequest, true, () => setMode("invoice"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

@@ -69,6 +69,16 @@ def test_refund_reserves_unapplied_receipt_and_needs_three_distinct_people(clien
     assert client.post("/api/v1/ar/refunds", json={"receipt_id": rid, "amount": "10.00", "reason": "Retry"}).status_code == 201  # rejection released the reservation
 
 
+def test_receipt_list_shows_unallocated_receipts_and_reserved_refunds(client):
+    customer, _ = issued_invoice(client)
+    receipt = client.post("/api/v1/ar/receipts", json={"customer_id": customer["id"], "currency": "USD", "amount": "160.00", "received_date": "2026-11-05"}).json()
+    listed = client.get("/api/v1/ar/receipts")
+    assert listed.status_code == 200, listed.text  # nothing allocated yet
+    assert (float(listed.json()[0]["applied_amount"]), float(listed.json()[0]["unapplied_amount"])) == (0.0, 160.0)
+    assert client.post("/api/v1/ar/refunds", json={"receipt_id": receipt["id"], "amount": "40.00", "reason": "Overpayment"}).status_code == 201
+    assert float(client.get("/api/v1/ar/receipts").json()[0]["unapplied_amount"]) == 120.0
+
+
 def test_dispute_lifecycle_never_changes_balance_and_is_scoped(client):
     customer, inv = issued_invoice(client)
     assert client.post("/api/v1/ar/disputes", json={"invoice_id": inv["id"], "disputed_amount": "999.00", "reason": "Too much"}).status_code == 409

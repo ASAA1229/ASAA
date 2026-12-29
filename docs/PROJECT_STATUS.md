@@ -35,6 +35,17 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 - The 41 Implemented rows in the capability register, including the general ledger.
 - Load and spike runs of the API.
 
+### Tested in a real browser on 2026-12-29, waiting for release
+
+Run against a local copy with temporary data and three separate test users, at 1280 px and 375 px. Not yet confirmed on the live site.
+
+- People: add an employee with a job role and department, promotion, onboarding, leave, shift, roster and asset.
+- Payables: supplier, purchase request, purchase order, goods receipt, supplier invoice, match, approval, payment batch and recorded payment.
+- Receivables: customer, invoice, receipt, allocation, credit note, debit note, refund, dispute, statement and ageing.
+- Fixed: the receipts list returned a server error as soon as one receipt had nothing allocated to it.
+
+Two settings are needed before these work fully on the live site: the organization time zone (ageing reports) and `ASAA_AP_AP_MATCH_TOLERANCE_AMOUNT` (supplier invoice matching). Payment batches and refunds each need three different people.
+
 ### Implemented, testing pending
 
 - Creating, approving and changing records while signed in to the live site.

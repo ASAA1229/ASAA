@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, RefreshCw, ShieldCheck } from "lucide-react";
+import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
@@ -325,6 +326,7 @@ export function IdentitySyncPanel({ api, claims, connected }) {
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [report, setReport] = useState(null);
+  const employees = useOptions(api, "/api/v1/hr/employees", connected && can("hr:employee:read"));
   const [link, setLink] = useState({ employee_id: "", subject: "" });
   const [job, setJob] = useState({ employee_id: "", operation: "joiner", reason: "manual" });
   const [adoption, setAdoption] = useState({ employee_id: "", provider_username: "", reason: "" });
@@ -349,11 +351,11 @@ export function IdentitySyncPanel({ api, claims, connected }) {
       {can("identity:sync:reconcile") && can("identity:sync:enqueue") && <button className="btn btn-quiet" onClick={() => run("/api/v1/identity-sync/reconcile?repair=true", "POST", undefined, "Reconciliation completed; repair jobs queued.", setReport)}>Check drift and queue repairs</button>}</div>
     {report && <div className="data-line"><span>Drift</span><b>{report.in_sync ? "In sync" : `${report.drift_count} drift(s): ${Object.entries(report.drift_by_kind || {}).map(([k, v]) => `${k} ${v}`).join(", ")}`} · {report.managed_subjects} managed, {report.provider_users} provider users, {report.repair_jobs_queued} repair jobs queued</b></div>}
     {can("identity:link:write") && <form className="form-grid" aria-label="Link an employee to an identity subject" onSubmit={e => { e.preventDefault(); run("/api/v1/identity-sync/links", "PUT", { employee_id: link.employee_id.trim(), subject: link.subject.trim() }, "Employee linked; a joiner job was queued.", () => setLink({ employee_id: "", subject: "" })); }}>
-      <label className="field"><span>Employee ID</span><input required value={link.employee_id} onChange={e => setLink({ ...link, employee_id: e.target.value })} /></label>
+      <label className="field"><span>Employee</span><RecordSelect rows={employees} text={employeeName} value={link.employee_id} onChange={value => setLink({ ...link, employee_id: value })} empty="No employees yet" /></label>
       <label className="field"><span>Identity subject</span><input required value={link.subject} onChange={e => setLink({ ...link, subject: e.target.value })} /></label>
       <button className="btn btn-primary">Link employee</button></form>}
     {can("identity:sync:enqueue") && <form className="form-grid" aria-label="Queue an identity sync job" onSubmit={e => { e.preventDefault(); run("/api/v1/identity-sync/jobs", "POST", { employee_id: job.employee_id.trim(), operation: job.operation, reason: job.reason.trim() }, "Sync job queued."); }}>
-      <label className="field"><span>Employee ID</span><input required value={job.employee_id} onChange={e => setJob({ ...job, employee_id: e.target.value })} /></label>
+      <label className="field"><span>Employee</span><RecordSelect rows={employees} text={employeeName} value={job.employee_id} onChange={value => setJob({ ...job, employee_id: value })} empty="No employees yet" /></label>
       <label className="field"><span>Operation</span><select value={job.operation} onChange={e => setJob({ ...job, operation: e.target.value })}>{["joiner", "mover", "leaver"].map(o => <option key={o}>{o}</option>)}</select></label>
       <label className="field"><span>Reason</span><input required minLength={3} maxLength={64} value={job.reason} onChange={e => setJob({ ...job, reason: e.target.value })} /></label>
       <button className="btn btn-primary">Queue job</button></form>}
@@ -364,18 +366,18 @@ export function IdentitySyncPanel({ api, claims, connected }) {
           <td>{j.status === "DeadLetter" && can("identity:sync:run") && <button className="btn btn-quiet" aria-label={`Retry job ${j.id}`} onClick={() => run(`/api/v1/identity-sync/jobs/${j.id}/retry`, "POST", undefined, "Job queued for retry.")}>Retry</button>}</td></tr>)}</tbody></table></div>}
     <h3>Linked accounts</h3>
     {!links.length ? <div className="admin-empty"><b>No linked employees</b><span>Link an employee to an identity subject to start provisioning.</span></div>
-      : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Identity links"><table className="people-table"><thead><tr><th>Employee</th><th>Subject</th></tr></thead><tbody>{links.map(l => <tr key={l.id}><td>{l.employee_id}</td><td>{l.subject}</td></tr>)}</tbody></table></div>}
+      : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Identity links"><table className="people-table"><thead><tr><th>Employee</th><th>Subject</th></tr></thead><tbody>{links.map(l => <tr key={l.id}><td>{nameOf(employees, l.employee_id, employeeName)}</td><td>{l.subject}</td></tr>)}</tbody></table></div>}
     {can("identity:adoption:read") && <>
       <h3>Adoption of existing accounts</h3>
       {can("identity:adoption:request") && <form className="form-grid" aria-label="Request adoption of an existing account" onSubmit={e => { e.preventDefault(); run("/api/v1/identity-sync/adoptions", "POST", { employee_id: adoption.employee_id.trim(), provider_username: adoption.provider_username.trim(), reason: adoption.reason.trim() }, "Adoption requested; a different person must approve it.", () => setAdoption({ employee_id: "", provider_username: "", reason: "" })); }}>
-        <label className="field"><span>Employee ID</span><input required value={adoption.employee_id} onChange={e => setAdoption({ ...adoption, employee_id: e.target.value })} /></label>
+        <label className="field"><span>Employee</span><RecordSelect rows={employees} text={employeeName} value={adoption.employee_id} onChange={value => setAdoption({ ...adoption, employee_id: value })} empty="No employees yet" /></label>
         <label className="field"><span>Provider username</span><input required value={adoption.provider_username} onChange={e => setAdoption({ ...adoption, provider_username: e.target.value })} /></label>
         <label className="field"><span>Reason</span><input required minLength={3} value={adoption.reason} onChange={e => setAdoption({ ...adoption, reason: e.target.value })} /></label>
         <button className="btn btn-primary">Request adoption</button></form>}
       {can("identity:adoption:approve") && <label className="field"><span>Reason for the next decision</span><input value={reviewReason} onChange={e => setReviewReason(e.target.value)} placeholder="At least 3 characters" /></label>}
       {!adoptions.length ? <div className="admin-empty"><b>No adoption requests</b><span>Requests appear here.</span></div>
         : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Adoption requests"><table className="people-table"><thead><tr><th>Requested</th><th>Employee</th><th>Provider username</th><th>Requested by</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-          {adoptions.map(a => <tr key={a.id}><td>{stamp(a.requested_at)}</td><td>{a.employee_id}</td><td>{a.provider_username}</td><td>{a.requested_by}</td><td>{a.status}{a.result ? ` (${typeof a.result === "string" ? a.result : JSON.stringify(a.result)})` : ""}</td>
+          {adoptions.map(a => <tr key={a.id}><td>{stamp(a.requested_at)}</td><td>{nameOf(employees, a.employee_id, employeeName)}</td><td>{a.provider_username}</td><td>{a.requested_by}</td><td>{a.status}{a.result ? ` (${typeof a.result === "string" ? a.result : JSON.stringify(a.result)})` : ""}</td>
             <td>{a.status === "Pending" && can("identity:adoption:approve") && a.requested_by !== claims?.sub && ["Approve", "Reject"].map(decision => <button key={decision} className="btn btn-quiet" aria-label={`${decision} adoption ${a.id}`} disabled={reviewReason.trim().length < 3}
               onClick={() => run(`/api/v1/identity-sync/adoptions/${a.id}/review`, "POST", { decision, reason: reviewReason.trim() }, `Adoption ${decision === "Approve" ? "approved" : "rejected"}.`, () => setReviewReason(""))}>{decision}</button>)}</td></tr>)}</tbody></table></div>}</>}
   </section></div>;

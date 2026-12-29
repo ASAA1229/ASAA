@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCreateRequest } from "./useCreateRequest.js";
 import { Building2, Check, ChevronRight, Database, Plus, RefreshCw, ShieldCheck, Users } from "lucide-react";
 
 const permission = (claims, value) => Array.isArray(claims.permissions) && claims.permissions.includes(value);
@@ -17,7 +18,7 @@ function ScopePicker({ scopeType, value, onChange, data, orgId }) {
   return <label>{scopeType} scope<select required aria-label={scopeType + " scope"} value={value || ""} onChange={e => onChange(e.target.value)}><option value="">Select {scopeType.toLowerCase()} by name</option>{options.map(([id, label]) => <option key={id} value={prefix + id}>{label}</option>)}</select></label>;
 }
 
-export default function AdministrationWorkspace({ name, api, claims = {}, connected, onChanged }) {
+export default function AdministrationWorkspace({ name, api, claims = {}, connected, onChanged, createRequest = 0 }) {
   const [data, setData] = useState(empty);
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,10 @@ export default function AdministrationWorkspace({ name, api, claims = {}, connec
   const [modeForm, setModeForm] = useState({ mode: "narrow", reason: "" });
   const [effectiveSubject, setEffectiveSubject] = useState("");
   const [effective, setEffective] = useState(null);
+  useCreateRequest(createRequest, connected, () => {
+    if (name === "Departments & teams") { setEditingUnit(null);setForm({unit_type:"Department"});setShowForm(true); }
+    if (name === "Identity & access") { setForm({scope_type:"Organization"});setRoleFormOpen(true); }
+  });
 
   const load = async () => {
     if (!connected) return;
