@@ -17,7 +17,6 @@ from tests.test_integration_alerts import grant
 REPO = Path(__file__).resolve().parents[3]
 EXPECTED_PRODUCERS = {
     "jarvis-events": {"source": "jarvis", "project": "JARVIS", "typePrefix": "jarvis."},
-    "portfolio-events": {"source": "portfolio", "project": "PORTFOLIO", "typePrefix": "portfolio."},
     "templates-events": {"source": "templates", "project": "TEMPLATES", "typePrefix": "templates."},
 }
 
@@ -98,11 +97,11 @@ def test_the_stream_cap_is_per_source_and_configurable(jarvis, monkeypatch):
     jarvis.post(URL, json=critical("one"))
     jarvis.post(URL, json=critical("two"))
     assert len(messages(jarvis)) == 1
-    as_producer(jarvis, "portfolio-events")  # another source has its own budget
+    as_producer(jarvis, "templates-events")  # another source has its own budget
     grant(db_of(jarvis), "bob", ["integration:event:read"])
     from tests.integration_support import envelope
-    assert jarvis.post(URL, json=envelope(source="portfolio", project="PORTFOLIO", type="portfolio.security.breach", severity="critical")).status_code == 201
-    assert len(messages(jarvis)) == 3  # alice + bob get the portfolio alert (one stream each) on top of the first jarvis alert
+    assert jarvis.post(URL, json=envelope(source="templates", project="TEMPLATES", type="templates.security.breach", severity="critical")).status_code == 201
+    assert len(messages(jarvis)) == 3  # alice + bob get the templates alert (one stream each) on top of the first jarvis alert
 
 
 def test_the_window_expiry_reopens_the_streams(jarvis):
