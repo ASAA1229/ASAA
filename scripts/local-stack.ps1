@@ -43,14 +43,6 @@ $services = @(
       API_PROXY_TARGET = 'http://127.0.0.1:4000'
     }
     HealthUrls = @('http://127.0.0.1:5000/', 'http://127.0.0.1:4000/api/health/ready')
-  },
-  @{
-    Name = 'Portfolio'
-    Directory = 'Portfolio'
-    Command = 'call npm.cmd run dev -- --host 127.0.0.1 --port 8080'
-    Environment = @{}
-    # Portfolio exposes no health endpoint yet; this only checks that the dev server answers on / until one exists.
-    HealthUrls = @('http://127.0.0.1:8080/')
   }
 )
 
@@ -198,7 +190,7 @@ function Start-Stack {
       if (-not $allHealthy) { break }
     }
     if ($allHealthy -and $entries.Count -eq $services.Count) {
-      Write-Output 'All four local applications are already healthy.'
+      Write-Output 'All three local applications are already healthy.'
       Get-StackStatus
       return
     }
@@ -258,7 +250,6 @@ function Start-Stack {
   Write-Output '  ASAA:      http://127.0.0.1:5173/  (API http://127.0.0.1:8001/docs)'
   Write-Output '  JARVIS:    http://127.0.0.1:3000/'
   Write-Output '  Templates: http://127.0.0.1:5000/  (API http://127.0.0.1:4000)'
-  Write-Output '  Portfolio: http://127.0.0.1:8080/'
 }
 
 switch ($Action) {
