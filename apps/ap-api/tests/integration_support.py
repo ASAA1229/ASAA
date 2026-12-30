@@ -13,7 +13,6 @@ URL = "/api/v1/integration/events"
 PRODUCERS = {
     "templates-events": {"source": "templates", "project": "TEMPLATES", "typePrefix": "templates."},
     "jarvis-events": {"source": "jarvis", "project": "JARVIS", "typePrefix": "jarvis."},
-    "portfolio-events": {"source": "portfolio", "project": "PORTFOLIO", "typePrefix": "portfolio."},
 }
 WRITER = {"integration:event:write", "integration:event:read"}
 

@@ -61,7 +61,6 @@ def test_aggregates_states_and_never_fails_when_siblings_are_offline(client, mon
         "http://127.0.0.1:3000/.well-known/asaa-service": (200, manifest("jarvis", "JARVIS", "degraded")),
         "http://127.0.0.1:3100/v1/health": (200, {"status": "ok"}),
         "http://127.0.0.1:4000/.well-known/asaa-service": (503, b"unavailable"),
-        # portfolio (8300) is simply offline
     })
     monkeypatch.setattr(ecosystem, "transport", fake)
     response = client.get(URL)
@@ -71,8 +70,7 @@ def test_aggregates_states_and_never_fails_when_siblings_are_offline(client, mon
     assert rows["jarvis"] == {**rows["jarvis"], "status": "degraded", "version": "1.2.3", "commit": "abcdef1"}
     assert rows["jarvis-ai-gateway"]["status"] == "ok" and rows["jarvis-ai-gateway"]["version"] is None
     assert rows["templates-api"]["status"] == "down"
-    assert rows["portfolio"]["status"] == "unreachable"
-    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway", "templates-api", "templates-web", "portfolio",
+    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway", "templates-api", "templates-web",
                          "config-server", "asaa-configuration", "asaa-cloud-console"}
     assert rows["config-server"]["project"] == "CONFIGURATION" and rows["asaa-cloud-console"]["project"] == "CLOUD"
     assert rows["config-server"]["status"] == rows["asaa-cloud-console"]["status"] == "unreachable"  # offline siblings are mapped, not raised
@@ -98,12 +96,12 @@ def test_timeouts_and_garbage_are_mapped_not_raised(client, monkeypatch):
     monkeypatch.setattr(ecosystem, "transport", FakeTransport({
         "http://127.0.0.1:3000/.well-known/asaa-service": TimeoutError("slow"),
         "http://127.0.0.1:4000/.well-known/asaa-service": (200, b"<html>not json"),
-        "http://127.0.0.1:8300/.well-known/asaa-service": (200, manifest("portfolio", "PORTFOLIO", extra="field")),
+        "http://127.0.0.1:8290/.well-known/asaa-service": (200, manifest("asaa-configuration", "CONFIGURATION", extra="field")),
     }))
     rows = by_service(client.get(URL).json())
     assert rows["jarvis"]["status"] == "unreachable"
     assert rows["templates-api"]["status"] == "invalid"
-    assert rows["portfolio"]["status"] == "invalid"
+    assert rows["asaa-configuration"]["status"] == "invalid"
 
 
 def test_manifest_identity_must_match_the_registry(client, monkeypatch):
@@ -382,13 +380,13 @@ def test_service_with_neither_path_is_not_probed_even_with_a_url(client, monkeyp
     as_p(client)
     reg = tmp_path / "registry.json"
     reg.write_text(json.dumps({"schema": "asaa.ecosystem-registry.v1", "orgId": "asaa", "projects": [
-        {"code": "PORTFOLIO", "services": [{"service": "portfolio-web", "devBaseUrl": "http://127.0.0.1:8300"}]}]}))
+        {"code": "TEMPLATES", "services": [{"service": "templates-web", "devBaseUrl": "http://127.0.0.1:5000"}]}]}))
     monkeypatch.setattr(ecosystem, "get_settings", lambda: type("S", (), {
         "ecosystem_registry_path": str(reg), "ecosystem_allowed_hosts": [], "environment": "development"})())
     fake = FakeTransport({})
     monkeypatch.setattr(ecosystem, "transport", fake)
     rows = client.get(URL).json()["services"]
-    assert [(r["service"], r["status"]) for r in rows] == [("portfolio-web", "not-probed")] and fake.calls == []
+    assert [(r["service"], r["status"]) for r in rows] == [("templates-web", "not-probed")] and fake.calls == []
 
 
 def test_probes_forward_the_triggering_request_id_across_the_probe_threads(client, monkeypatch):

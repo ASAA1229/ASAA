@@ -8,7 +8,7 @@ import { axeViolations, mockApi } from "./helpers.js";
 const LAUNCH_SCREENS = [
   "AR", "AP", "Procurement", "Timesheets", "Expenses", "People directory", "Employment lifecycle", "Onboarding",
   "Offboarding", "Leave management", "Compensation & payroll", "Organization & entities", "Departments & teams",
-  "Master data", "Identity & access", "Access reviews", "Settings",
+  "Master data", "Identity & access", "Access reviews",
 ];
 
 describe("unauthenticated preview", () => {

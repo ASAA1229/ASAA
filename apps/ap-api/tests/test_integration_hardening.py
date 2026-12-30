@@ -68,8 +68,8 @@ def test_each_producer_can_only_speak_for_itself(client):
     as_producer(client, "jarvis-events")
     assert client.post(URL, json=jarvis_envelope(severity="info")).status_code == 201
     assert client.post(URL, json=envelope()).json()["detail"]["code"] == "producer_mismatch"
-    as_producer(client, "portfolio-events")
-    assert client.post(URL, json=envelope(source="portfolio", project="PORTFOLIO", type="portfolio.page.published")).status_code == 201
+    as_producer(client, "templates-events")
+    assert client.post(URL, json=envelope()).status_code == 201
     assert client.post(URL, json=jarvis_envelope(severity="info")).json()["detail"]["code"] == "producer_mismatch"
 
 

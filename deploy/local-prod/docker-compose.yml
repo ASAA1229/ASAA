@@ -31,7 +31,7 @@ services:
       ASAA_AP_DATABASE_URL: postgresql+psycopg://${ASAA_DB_RUNTIME_ROLE:-asaa_runtime}:${ASAA_DB_RUNTIME_PASSWORD}@host.docker.internal:${ASAA_PG_PORT:-5432}/${ASAA_DB_NAME:-asaa}
       ASAA_AP_ECOSYSTEM_REGISTRY_PATH: /app/contracts/ecosystem/v1/ecosystem-registry.json
       # Event producers: each ecosystem project has its own Keycloak service-account client (token azp).
-      ASAA_AP_INTEGRATION_PRODUCERS: '{"jarvis-events":{"source":"jarvis","project":"JARVIS","typePrefix":"jarvis."},"portfolio-events":{"source":"portfolio","project":"PORTFOLIO","typePrefix":"portfolio."},"templates-events":{"source":"templates","project":"TEMPLATES","typePrefix":"templates."}}'
+      ASAA_AP_INTEGRATION_PRODUCERS: '{"jarvis-events":{"source":"jarvis","project":"JARVIS","typePrefix":"jarvis."},"templates-events":{"source":"templates","project":"TEMPLATES","typePrefix":"templates."}}'
       # Siblings run on the host's loopback; from inside the container they are reached through host.docker.internal (allowlisted).
       ASAA_AP_ECOSYSTEM_ALLOWED_HOSTS: '["host.docker.internal"]'
       # host.docker.internal is plain http on the developer machine; any other allowlisted host must use https.
@@ -39,7 +39,6 @@ services:
       ASAA_AP_ECOSYSTEM_JARVIS_URL: http://host.docker.internal:3000
       ASAA_AP_ECOSYSTEM_JARVIS_AI_GATEWAY_URL: http://host.docker.internal:3100
       ASAA_AP_ECOSYSTEM_TEMPLATES_API_URL: http://host.docker.internal:8201
-      ASAA_AP_ECOSYSTEM_PORTFOLIO_URL: http://host.docker.internal:8300
       ASAA_AP_ECOSYSTEM_CONFIG_SERVER_URL: http://host.docker.internal:8090
       ASAA_AP_ECOSYSTEM_ASAA_CONFIGURATION_URL: http://host.docker.internal:8290
       ASAA_AP_ECOSYSTEM_ASAA_CLOUD_CONSOLE_URL: http://host.docker.internal:8080

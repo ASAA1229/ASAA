@@ -22,13 +22,11 @@ describe("Create new choices", () => {
     expect(labels("AP · Payables")).toEqual(["Supplier", "Purchase request", "Purchase order", "Goods received", "Supplier invoice"]);
   });
 
-  it("puts a page's own HR records first and offers nothing from outside HR", () => {
-    const [own, other] = createSections("People directory", { permissions: EVERYTHING });
-    expect(own.options.map(option => option.label)).toEqual(["Employee", "Employee document"]);
-    expect(other.title).toBe("Other HR records");
-    expect(other.options.map(option => option.label)).toEqual(expect.arrayContaining(["Leave request", "Shift", "Job vacancy", "Timesheet", "Payroll run"]));
-    expect(labels("People directory")).not.toEqual(expect.arrayContaining(["Supplier"]));
-    for (const label of ["Supplier", "Customer", "Purchase request", "Access role", "Expense claim"]) expect(labels("Recruitment"), label).not.toContain(label);
+  it("offers an HR page its own records only, not those of the other HR pages", () => {
+    expect(labels("People directory")).toEqual(["Employee", "Employee document"]);
+    expect(labels("Onboarding")).toEqual(["Login for an employee", "Onboarding template", "Onboarding assignment"]);
+    expect(labels("Recruitment")).toEqual(["Job vacancy"]);
+    for (const page of PAGES) expect(createSections(page, { permissions: EVERYTHING }).length, page).toBeLessThanOrEqual(1);
   });
 
   it("leaves out what the account may not use, and a page with nothing to create has no choices", () => {
@@ -42,8 +40,9 @@ describe("Create new choices", () => {
     for (const option of CREATE_OPTIONS) expect(canOpen(option.on[0], { permissions: option.needs }), `${option.key}: ${option.on[0]}`).toBe(true);
   });
 
-  it("lists every choice once on the overview, and names only pages that exist", () => {
-    expect(labels("Overview")).toHaveLength(CREATE_OPTIONS.length);
+  it("offers the everyday records on the overview, and every record on its own page", () => {
+    expect(labels("Overview")).toEqual(["Leave for myself", "Login for an employee", "Employee", "Timesheet", "Customer", "Customer invoice", "Supplier", "Purchase request", "Expense claim", "Project"]);
+    for (const option of CREATE_OPTIONS) for (const page of option.on) expect(labels(page), page).toContain(option.label);
     expect(new Set(CREATE_OPTIONS.map(option => option.key)).size).toBe(CREATE_OPTIONS.length);
     for (const option of CREATE_OPTIONS) for (const page of [...option.on, ...(option.also || [])]) expect(PAGES, `${option.key}: ${page}`).toContain(page);
   });
@@ -90,11 +89,12 @@ describe("Create new button", () => {
     expect(await screen.findByRole("form", { name: "New invoice" })).toBeTruthy();
   });
 
-  it("shows an accessible dialog grouped by area", async () => {
+  it("shows an accessible dialog", async () => {
     await connect(EVERYTHING);
     create();
     const dialog = screen.getByRole("dialog", { name: "Create new" });
-    expect(within(dialog).getByRole("heading", { name: "People & Workforce" })).toBeTruthy();
+    expect(within(dialog).getByText(/Each page offers its own/)).toBeTruthy();
+    expect(dialog.querySelectorAll(".quick-option")).toHaveLength(10);
     expect(await axeViolations(dialog)).toEqual([]);
   });
 
