@@ -14,6 +14,8 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
   const [data, setData] = useState({ employees: [], templates: [], assignments: [], leave: [], exits: [], assets: [] });
   const [balance, setBalance] = useState(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
+  const [search, setSearch] = useState("");
+  const shownEmployees = data.employees.filter(item => [item.first_name, item.last_name, item.preferred_name, item.employee_code, item.work_email, item.employment_type, item.status].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const [editingEmployeeId, setEditingEmployeeId] = useState("");
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
@@ -200,7 +202,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
 
   return <div className="people-workspace">
     <div className="people-statusbar">
-      <div><span className="status-dot online"/><b>Connected HR records</b><small>Organization-scoped API data</small></div>
+      <div><span className="status-dot online"/><b>HR records</b><small>Live data of your organization</small></div>
       <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh"}</button>
     </div>
     {notice && <div className="people-notice success"><CheckCircle2 size={16}/>{notice}</div>}
@@ -208,7 +210,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
 
     {name === "People directory" && <>
       <section className="people-panel">
-        <PanelHeading icon={Users} title="Employee directory" subtitle="Authoritative employee records and current lifecycle state" count={data.employees.length}/>
+        <PanelHeading icon={Users} title="Employee directory" subtitle="Everyone in the organization, with their current status" count={data.employees.length}/>
         {can("hr:employee:write") && <form className="people-form" aria-label="Add employee" onSubmit={addEmployee}>
           {field("employee_code", "Employee code", "text", false)}{field("first_name", "First name")}{field("last_name", "Last name")}
           {field("work_email", makesAddress ? "Work email (made from the name if empty)" : "Work email", "email", false)}{selectField("employment_type", "Employment type", ["Employee", "Contractor", "Intern", "Consultant"])}
@@ -222,10 +224,11 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
           <button className="btn btn-primary" disabled={busy}><UserPlus size={14}/>Add employee</button>
         </form>}
         {editingEmployeeId && can("hr:employee:write") && (()=>{const selected=data.employees.find(x=>x.id===editingEmployeeId);return selected?<form className="people-form" onSubmit={e=>submit(e,"/api/v1/hr/employees/"+editingEmployeeId,"PATCH",{employee_code:form.employee_code||null,first_name:form.first_name,last_name:form.last_name,preferred_name:form.preferred_name||null,work_email:form.work_email||null,work_phone:form.work_phone||null,time_zone:form.time_zone||null},"Employee profile updated.")}><h3>Edit employee profile</h3>{field("employee_code","Employee code","text",false)}{field("first_name","First name")}{field("last_name","Last name")}{field("preferred_name","Preferred name","text",false)}{field("work_email","Work email","email",false)}{field("work_phone","Work phone","text",false)}{zoneField("time_zone")}<button className="btn btn-primary" disabled={busy}>Save profile</button><button type="button" className="btn btn-quiet" onClick={()=>{setEditingEmployeeId("");setForm({});}}>Cancel</button></form>:null})()}
-        {!can("hr:employee:read") ? <Empty icon={ShieldCheck} title="Directory access not granted" text="This session does not include hr:employee:read."/> :
+        {!can("hr:employee:read") ? <Empty icon={ShieldCheck} title="Directory access not granted" text="Your role does not include this. If you need it, ask the owner. Permission: hr:employee:read."/> :
+          <>{data.employees.length > 5 && <label className="people-field people-search">Find an employee<input type="search" value={search} placeholder="Name, code, e-mail or status" onChange={e => setSearch(e.target.value)}/></label>}
           <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table className="people-table"><thead><tr><th>Employee</th><th>Code</th><th>Employment</th><th>Hire date</th><th>Local time</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-            {data.employees.map(item => <tr key={item.id}><td><b>{item.first_name} {item.last_name}</b><small>{item.work_email || "No work email"}</small></td><td>{item.employee_code || "—"}</td><td>{item.employment_type}</td><td>{dateText(item.hire_date)}</td><td>{item.time_zone ? <>{localTime(item.time_zone)}<small>{item.time_zone.replace(/_/g, " ")}</small></> : "Organization time"}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{can("hr:employee:write")&&<button className="btn btn-quiet" onClick={()=>{setEditingEmployeeId(item.id);setForm({employee_code:item.employee_code||"",first_name:item.first_name,last_name:item.last_name,preferred_name:item.preferred_name||"",work_email:item.work_email||"",work_phone:item.work_phone||"",time_zone:item.time_zone||""});}}>Edit</button>}</td></tr>)}
-          </tbody></table>{!data.employees.length && <Empty icon={Users} title="No employee records" text={can("hr:employee:write") ? "Fill in the form above and select Add employee." : "Your account can view employees but not create them."}/>}</div>}
+            {shownEmployees.map(item => <tr key={item.id}><td><b>{item.first_name} {item.last_name}</b><small>{item.work_email || "No work email"}</small></td><td>{item.employee_code || "—"}</td><td>{item.employment_type}</td><td>{dateText(item.hire_date)}</td><td>{item.time_zone ? <>{localTime(item.time_zone)}<small>{item.time_zone.replace(/_/g, " ")}</small></> : "Organization time"}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{can("hr:employee:write")&&<button className="btn btn-quiet" onClick={()=>{setEditingEmployeeId(item.id);setForm({employee_code:item.employee_code||"",first_name:item.first_name,last_name:item.last_name,preferred_name:item.preferred_name||"",work_email:item.work_email||"",work_phone:item.work_phone||"",time_zone:item.time_zone||""});}}>Edit</button>}</td></tr>)}
+          </tbody></table>{!data.employees.length && <Empty icon={Users} title="No employee records" text={can("hr:employee:write") ? "Fill in the form above and select Add employee." : "Your account can view employees but not create them."}/>}{data.employees.length > 0 && !shownEmployees.length && <Empty icon={Users} title="Nobody matches" text="Try part of the name, the employee code or the e-mail address."/>}</div></>}
       </section>
       {can("hr:document:read") && <section className="people-panel">
         <PanelHeading icon={ShieldCheck} title="Employee documents" subtitle="Registered document references with classification. File contents are never stored or shown here." count={documents.length}/>
@@ -363,7 +366,7 @@ export default function PeopleWorkspace({ name, api, claims, connected, onChange
       </section>
     </>}
 
-    <div className="people-footnote"><ShieldCheck size={14}/> API permissions and organization scope remain authoritative. Employee balances, statutory rules and external identity actions are not inferred.</div>
+    <div className="people-footnote"><ShieldCheck size={14}/> What you can see and change here depends on your role. ASAA does not guess leave balances or statutory rules that nobody has set up.</div>
   </div>;
 }
 

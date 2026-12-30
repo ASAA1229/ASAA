@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Clock3, Plus, Receipt, Send, ShieldCheck, X } from "lucide-react";
 import { plusDays, today } from "./timeZones.js";
+import { day } from "./format.js";
 import { useCreateRequest } from "./useCreateRequest.js";
 
 const weekLater = () => plusDays(7);
@@ -111,14 +112,14 @@ export default function WorkforceFinanceWorkspace({ kind, records = [], api, cla
         </div>}
         <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={closeForm}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</button></div>
       </form>}
-      <div className="list-tools"><div className="search-box"><Clock3 size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={isTime ? "Search timesheets…" : "Search expense claims…"}/></div><span>{filtered.length} records</span></div>
+      <div className="list-tools"><div className="search-box"><Clock3 size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={isTime ? "Search timesheets…" : "Search expense claims…"}/></div><span>{filtered.length} {filtered.length === 1 ? "record" : "records"}</span></div>
       <div className="workforce-records">{filtered.map(row => {
         const own = (isTime ? row.employee_subject : row.employee_subject) === claims.sub;
         const reason = reasons[row.id] || "";
         return <article className="workforce-record" key={row.id}>
           <div className="workforce-record-main">
             <span className="workforce-record-icon">{isTime ? <Clock3 size={18}/> : <Receipt size={18}/>}</span>
-            <span className="workforce-record-copy"><b>{isTime ? row.employee_reference || row.employee_subject : row.description}</b><small>{isTime ? `${row.period_start} – ${row.period_end} · ${row.total_hours} hours` : `${row.category_code} · ${row.expense_date} · ${money(row.amount, row.currency)}`}</small><small>{isTime ? row.employee_subject : row.employee_subject}</small></span>
+            <span className="workforce-record-copy"><b>{isTime ? row.employee_reference || row.employee_subject : row.description}</b><small>{isTime ? `${day(row.period_start)} – ${day(row.period_end)} · ${row.total_hours} hours` : `${row.category_code} · ${day(row.expense_date)} · ${money(row.amount, row.currency)}`}</small><small>{isTime ? row.employee_subject : row.employee_subject}</small></span>
             <span className={`status status-${(row.status || "unknown").toLowerCase().replaceAll(" ", "-")}`}>{row.status}</span>
           </div>
           {row.review_reason && <p className="workforce-review-note"><ShieldCheck size={14}/>{row.review_reason}{row.reviewed_by ? ` · ${row.reviewed_by}` : ""}</p>}
@@ -135,7 +136,7 @@ export default function WorkforceFinanceWorkspace({ kind, records = [], api, cla
             <button className="btn btn-primary" disabled={busy || (references[row.id] || "").trim().length < 2} onClick={() => action(row, "reimburse", { expected_version: row.version, reimbursement_reference: references[row.id].trim() }, "Reimbursement reference recorded. No bank transfer was initiated.")}>Record reimbursement</button>
           </div>}
         </article>;
-      })}{!filtered.length && <div className="empty-state">No records match this search.</div>}</div>
+      })}{!filtered.length && <div className="empty-state">{records.length ? "No records match this search." : isTime ? "No timesheets yet. Use New timesheet to record your hours." : "No expense claims yet."}</div>}</div>
       {!canCreate && !canSubmit && !canReview && !canReimburse && <p className="field-help">Read-only access. Actions are displayed only when the session contains the required API permissions.</p>}
     </section>
   </div>;

@@ -9,7 +9,7 @@ const badge = value => "status status-" + String(value || "unknown").toLowerCase
 const FORMATS = [["first.last", "first.last"], ["firstlast", "firstlast"], ["f.last", "f.last"], ["first", "first"]];
 const Heading = ({ icon: Icon, title, text, children }) => <div className="people-panel-heading"><div className="people-heading-icon"><Icon size={18}/></div><div><h2>{title}</h2><p>{text}</p></div>{children}</div>;
 
-export default function AccessWorkspace({ api, claims }) {
+export default function AccessWorkspace({ api, claims, onChanged }) {
   const can = permission => has(claims, permission);
   const [data, setData] = useState({ roles: [], automation: false, requests: [], domain: null });
   const [state, setState] = useState({ busy: false, loading: true, error: "", notice: "" });
@@ -28,7 +28,7 @@ export default function AccessWorkspace({ api, claims }) {
 
   const run = async (path, method, body, notice) => {
     setState(current => ({ ...current, busy: true, error: "", notice: "" }));
-    try { await api(path, { method, ...(body && { body: JSON.stringify(body) }) }); setState(current => ({ ...current, busy: false, notice })); await load(); return true; }
+    try { await api(path, { method, ...(body && { body: JSON.stringify(body) }) }); setState(current => ({ ...current, busy: false, notice })); await load(); onChanged?.(); return true; }
     catch (e) { setState(current => ({ ...current, busy: false, error: e.message || "The change could not be saved." })); return false; }
   };
   const role = data.roles.find(item => item.key === form.role_key);

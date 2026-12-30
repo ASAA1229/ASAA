@@ -340,7 +340,7 @@ def dump_rule(r: ExpensePolicyRule) -> dict:
 @router.get("/expense-policies")
 def list_expense_policies(db: Db, principal: Annotated[Principal, Depends(require_permission("expense:policy:read"))]):
     rows = db.scalars(select(ExpensePolicyRule).where(ExpensePolicyRule.organization_id == principal.organization_id).order_by(ExpensePolicyRule.category_code)).all()
-    return {"rules": [dump_rule(r) for r in rows], "note": "BLOCKED - OWNER: limit values are owner policy. A rule is enforced only once approved by someone other than its maker."}
+    return {"rules": [dump_rule(r) for r in rows], "note": "The owner decides the limits. A rule applies only after someone other than its maker has approved it."}
 
 
 @router.put("/expense-policies/{category_code}")

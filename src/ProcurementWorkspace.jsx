@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
 import { Check, ChevronDown, ChevronUp, ClipboardList, Plus, Send, ShieldCheck, X } from "lucide-react";
 import { plusDays, today } from "./timeZones.js";
+import { count, day } from "./format.js";
 
 const emptyLine = () => ({ description: "", quantity: "1", unit_of_measure: "each", estimated_unit_cost: "" });
 const dateAfterWeek = () => plusDays(7);
@@ -110,7 +111,7 @@ export default function ProcurementWorkspace({ requests = [], suppliers = [], ap
         <div className="procurement-total"><span>Estimated total</span><b>{money(total, form.currency || "INR")}</b></div>
         <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</button></div>
       </form>}
-      <div className="list-tools"><div className="search-box"><ClipboardList size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search purchase requests…"/></div><span>{filtered.length} requests</span></div>
+      <div className="list-tools"><div className="search-box"><ClipboardList size={16}/><input value={query} onChange={e => setQuery(e.target.value)} aria-label="Search purchase requests" placeholder="Search purchase requests…"/></div><span>{count(filtered.length, "request")}</span></div>
       <div className="procurement-request-list">
         {filtered.map(row => {
           const isExpanded = expanded === row.id;
@@ -119,7 +120,7 @@ export default function ProcurementWorkspace({ requests = [], suppliers = [], ap
           return <article className="procurement-request" key={row.id}>
             <button className="procurement-request-main" onClick={() => setExpanded(isExpanded ? "" : row.id)} aria-expanded={isExpanded}>
               <span className="procurement-request-icon"><ClipboardList size={18}/></span>
-              <span className="procurement-request-copy"><b>{row.title}</b><small>{row.lines?.length || 0} lines · Needed by {row.needed_by} · {row.requested_by}</small></span>
+              <span className="procurement-request-copy"><b>{row.title}</b><small>{count(row.lines?.length || 0, "line")} · Needed by {day(row.needed_by)} · {row.requested_by}</small></span>
               <span className="procurement-request-total">{money(row.estimated_total, row.currency)}</span>
               <span className={`status status-${(row.status || "unknown").toLowerCase()}`}>{row.status}</span>
               {isExpanded ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
@@ -149,7 +150,7 @@ export default function ProcurementWorkspace({ requests = [], suppliers = [], ap
       {!canCreate && !canSubmit && !canReview && <p className="field-help procurement-permission-note">This account has read-only access to purchase requests. Actions are shown only when the API session contains the required permissions.</p>}
     </section>
     {showSuppliers && <section className="panel list-panel">
-      <div className="list-heading"><div><h2>Supplier directory</h2><p>Supplier records already available through Accounts Payable.</p></div><span>{suppliers.length} suppliers</span></div>
+      <div className="list-heading"><div><h2>Supplier directory</h2><p>Supplier records already available through Accounts Payable.</p></div><span className="subtle-count">{count(suppliers.length, "supplier")}</span></div>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table><thead><tr><th>Supplier</th><th>Code</th><th>Category</th><th>Email</th><th>Status</th></tr></thead><tbody>
         {suppliers.map(row => <tr key={row.id}><td><b>{row.legal_name}</b><small>{row.trading_name || row.id.slice(0, 8)}</small></td><td>{row.supplier_code || "—"}</td><td>{row.category || "—"}</td><td>{row.email || "—"}</td><td>{row.status || "—"}</td></tr>)}
       </tbody></table>{!suppliers.length && <div className="empty-state">No supplier records available to this account.</div>}</div>

@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, CalendarDays, RefreshCw, UserRound, Users } from "lucide-react";
 import { canOpen, has } from "./pageAccess.js";
 import { today } from "./timeZones.js";
+import { count, day, statusClass as badge } from "./format.js";
 
-const day = value => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
-const badge = value => "status status-" + String(value || "unknown").toLowerCase().replaceAll(" ", "-");
 const Heading = ({ icon: Icon, title, text, children }) => <div className="people-panel-heading"><div className="people-heading-icon"><Icon size={18}/></div><div><h2>{title}</h2><p>{text}</p></div>{children}</div>;
 const Nothing = ({ title, text }) => <div className="admin-empty"><b>{title}</b><span>{text}</span></div>;
 
@@ -25,11 +24,11 @@ function useRecords(api, paths) {
   return { ...state, reload: load };
 }
 
-function useAction(api, reload) {
+function useAction(api, reload, onChanged) {
   const [state, setState] = useState({ busy: false, error: "", notice: "" });
   const run = async (path, body, notice) => {
     setState({ busy: true, error: "", notice: "" });
-    try { await api(path, { method: "POST", body: JSON.stringify(body) }); setState({ busy: false, error: "", notice }); await reload(); return true; }
+    try { await api(path, { method: "POST", body: JSON.stringify(body) }); setState({ busy: false, error: "", notice }); await reload(); onChanged?.(); return true; }
     catch (e) { setState({ busy: false, error: e.message || "The change could not be saved.", notice: "" }); return false; }
   };
   return { ...state, run };
@@ -81,7 +80,7 @@ function MyLeave({ api }) {
       <label className="people-field">Reason (optional)<input maxLength={2000} value={form.reason || ""} onChange={set("reason")}/></label>
       <button className="btn btn-primary" disabled={action.busy}>Request leave</button>
     </form>
-    <div className="people-form"><label className="people-field">Balance for<select value={year} onChange={e => setYear(Number(e.target.value))}>{[thisYear - 1, thisYear, thisYear + 1].map(y => <option key={y}>{y}</option>)}</select></label>
+    <div className="people-form leave-balance"><label className="people-field">Balance for<select value={year} onChange={e => setYear(Number(e.target.value))}>{[thisYear - 1, thisYear, thisYear + 1].map(y => <option key={y}>{y}</option>)}</select></label>
       {balances.map(b => <small key={b.leave_category}><b>{b.leave_category}</b>: {b.remaining_days === null ? "no yearly number set" : `${b.remaining_days} of ${b.entitlement_days} days left`} · {b.used_days} taken · {b.pending_days} waiting</small>)}
       {!balances.length && !leave.loading && <small>No leave types are set up for this year yet.</small>}</div>
     {requests.length ? <div className="people-table-wrap" tabIndex={0} role="region" aria-label="My leave requests"><table className="people-table"><thead><tr><th>Type</th><th>Dates</th><th>Status</th><th>Note</th><th>Actions</th></tr></thead><tbody>
@@ -91,19 +90,19 @@ function MyLeave({ api }) {
   </section>;
 }
 
-export function MyTeamWorkspace({ api, claims }) {
+export function MyTeamWorkspace({ api, claims, onChanged }) {
   const can = permission => has(claims, permission);
   const paths = { ...(can("hr:team:read") && { members: "/api/v1/team/members", names: "/api/v1/team/subjects" }), ...(can("hr:leave:review:team") && { leave: "/api/v1/team/leave-requests" }),
     ...(can("tms:timesheet:review:team") && { timesheets: "/api/v1/team/timesheets" }), ...(can("expense:claim:review:team") && { expenses: "/api/v1/team/expenses" }) };
   const team = useRecords(api, paths);
-  const action = useAction(api, team.reload);
+  const action = useAction(api, team.reload, onChanged);
   const [reasons, setReasons] = useState({});
   const { members, names } = team.data;
   const person = subject => names?.[subject] || subject;
   const rows = [
     ...(team.data.leave || []).map(r => ({ id: r.id, kind: "Leave", who: r.employee_name, what: `${r.leave_category}, ${day(r.start_date)} – ${day(r.end_date)}`, extra: r.reason, status: r.status,
       decide: (approve, reason) => [`/api/v1/team/leave-requests/${r.id}/review`, { decision: approve ? "Approved" : "Rejected", review_note: reason || null }] })),
-    ...(team.data.timesheets || []).map(r => ({ id: r.id, kind: "Timesheet", who: person(r.employee_subject), what: `${r.total_hours} hours, ${day(r.period_start)} – ${day(r.period_end)}`, status: r.status, needsReason: true,
+    ...(team.data.timesheets || []).map(r => ({ id: r.id, kind: "Timesheet", who: person(r.employee_subject), what: `${count(Number(r.total_hours), "hour")}, ${day(r.period_start)} – ${day(r.period_end)}`, status: r.status, needsReason: true,
       decide: (approve, reason) => [`/api/v1/team/timesheets/${r.id}/review`, { decision: approve ? "approve" : "reject", reason, expected_version: r.version }] })),
     ...(team.data.expenses || []).map(r => ({ id: r.id, kind: "Expense", who: person(r.employee_subject), what: `${r.currency} ${r.amount}, ${day(r.expense_date)}`, extra: r.description, status: r.status, needsReason: true,
       decide: (approve, reason) => [`/api/v1/team/expenses/${r.id}/review`, { decision: approve ? "approve" : "reject", reason, expected_version: r.version }] }))
@@ -112,7 +111,7 @@ export function MyTeamWorkspace({ api, claims }) {
   const decide = async (row, approve) => { const reason = (reasons[row.id] || "").trim(); await action.run(...row.decide(approve, reason), `${row.kind} of ${row.who} ${approve ? "approved" : "rejected"}.`); };
   const cells = row => <><td><b>{row.who}</b></td><td>{row.kind}</td><td>{row.what}{row.extra && <small>{row.extra}</small>}</td></>;
   return <div className="people-workspace">
-    <section className="people-panel"><Heading icon={CalendarDays} title="Waiting for your decision" text="Leave, timesheets and expenses of the people who report to you.">
+    <section className="people-panel"><Heading icon={CalendarDays} title="Waiting for your decision" text="Leave, timesheets and expenses of the people who report to you. Timesheets and expenses need a short reason before you can decide.">
       <button className="btn btn-quiet heading-action" onClick={team.reload} disabled={team.loading}><RefreshCw size={14}/>Refresh</button></Heading>
       <Messages error={action.error || team.error} notice={action.notice}/>
       {waiting.length ? <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Waiting for your decision"><table className="people-table"><thead><tr><th>Person</th><th>Kind</th><th>Details</th><th>Note</th><th>Decision</th></tr></thead><tbody>
