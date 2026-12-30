@@ -66,8 +66,8 @@ const open = name => userEvent.click(within(nav()).getByRole("button", { name: n
 describe("signed-in workspace", () => {
   it("lists only the employee's pages and shows no company figures", async () => {
     await signIn(ROLES.employee.permissions);
-    expect(within(nav()).getAllByRole("button").map(button => button.textContent).sort()).toEqual([...EVERYDAY].sort());
-    expect(screen.getByText("Employee workspace")).toBeInTheDocument();
+    expect(within(nav()).getAllByRole("button").map(button => button.textContent).sort()).toEqual(EVERYDAY.filter(page => page !== "Settings").sort());
+    expect(screen.getByText(/EMPLOYEE WORKSPACE/)).toBeInTheDocument();
     for (const text of ["Receivables outstanding", "Financial snapshot", "Customers", "Suppliers", "Add customer", "Add supplier"]) expect(screen.queryByText(text), text).toBeNull();
     expect(screen.getByText("My requests waiting")).toBeInTheDocument();
     expect(await axeViolations(document.body)).toEqual([]);

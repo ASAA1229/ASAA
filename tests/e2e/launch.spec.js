@@ -14,7 +14,11 @@ async function signIn(page, who = "admin") {
   await expect(page.getByText("API connected")).toBeVisible();
 }
 
-const openNav = (page, name) => page.locator("nav").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+const openNav = async (page, name) => {
+  if (name !== "Settings") return page.locator("nav").getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("button", { name: "Settings and account" }).click();
+  await page.getByRole("button", { name: "All settings" }).click();
+};
 
 /** WCAG 2.x A/AA automated scan in a real browser (includes colour contrast). */
 async function expectNoA11yViolations(page, label) {

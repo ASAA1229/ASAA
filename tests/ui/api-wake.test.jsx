@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../../src/App.jsx";
@@ -180,12 +180,13 @@ describe("waking a sleeping hosted API", () => {
 });
 
 describe("signed-in identity is the account's, not a hard-coded persona", () => {
-  it("shows the account name, initials and organization from verified claims and /api/v1/me", async () => {
+  it("shows the account name and e-mail from verified claims and /api/v1/me", async () => {
     sleepyApi({ wakeAfter: 0, routes: { "GET /api/v1/me": { subject: "auth0|abc", organization_id: "org-a", permissions: [] } } });
     await connectWith({ sub: "auth0|abc", name: "Asha Rao", email: "asha@example.test", permissions: [] });
     await screen.findByText("API connected", {}, { timeout: 10000 });
-    expect(screen.getAllByText("Asha Rao").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("AR").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Settings and account" }));
+    expect(screen.getByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByText("asha@example.test")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/, Asha\.$/);
     expect(screen.queryByText("ASAA Administrator")).not.toBeInTheDocument();
     expect(screen.queryByText(/Founder Â· CEO Â· Director/)).not.toBeInTheDocument();
