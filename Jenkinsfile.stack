@@ -8,8 +8,8 @@ pipeline {
   }
   parameters {
     choice(name: 'ACTION', choices: ['DEPLOY', 'START', 'STOP', 'RESTART', 'STATUS'], description: 'Manage the localhost development stack.')
-    string(name: 'SOURCE_BRANCH', defaultValue: 'new', trim: true, description: 'Git branch to validate and run for all four repositories.')
-    string(name: 'GITHUB_READ_CREDENTIALS_ID', defaultValue: 'github-read-token', trim: true, description: 'Jenkins username/password credential with read access to all four GitHub repositories.')
+    string(name: 'SOURCE_BRANCH', defaultValue: 'new', trim: true, description: 'Git branch to validate and run for all three repositories.')
+    string(name: 'GITHUB_READ_CREDENTIALS_ID', defaultValue: 'github-read-token', trim: true, description: 'Jenkins username/password credential with read access to all three GitHub repositories.')
   }
   stages {
     stage('Checkout stack controller') {
@@ -34,7 +34,7 @@ pipeline {
         '''
       }
     }
-    stage('Checkout four projects') {
+    stage('Checkout three projects') {
       when {
         expression { params.ACTION == 'DEPLOY' }
       }
@@ -43,8 +43,7 @@ pipeline {
           def repositories = [
             [directory: 'ASAA', url: 'https://github.com/ASAA1229/ASAA.git'],
             [directory: 'JARVIS', url: 'https://github.com/ASAA1229/JARVIS.git'],
-            [directory: 'Templates', url: 'https://github.com/ASAA1229/Templates.git'],
-            [directory: 'Portfolio', url: 'https://github.com/ASAA1229/Portfolio.git']
+            [directory: 'Templates', url: 'https://github.com/ASAA1229/Templates.git']
           ]
           for (repository in repositories) {
             dir("projects/${repository.directory}") {
@@ -121,12 +120,6 @@ pipeline {
             bat 'npm run validate'
             bat 'npm run validate:generated'
           }
-        }
-        dir('projects/Portfolio') {
-          bat 'npm install --no-audit --no-fund'
-          bat 'npm run check:pm'
-          bat 'npm run audit:deps'
-          bat 'npm run verify'
         }
       }
     }

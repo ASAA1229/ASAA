@@ -14,6 +14,12 @@ async function signIn(page, who) {
   await expect(page.locator(".status-dot.online").first()).toBeAttached();
 }
 async function open(page, name) {
+  if (name === "Settings") {
+    await page.getByRole("button", { name: "Settings and account" }).click();
+    await page.getByRole("button", { name: "All settings" }).click();
+    await page.waitForLoadState("networkidle");
+    return;
+  }
   const menu = page.getByRole("button", { name: "Open navigation" });
   if (await menu.isVisible()) await menu.click();
   await page.locator("nav .nav-item").filter({ has: page.getByText(name, { exact: true }) }).click();
@@ -40,6 +46,27 @@ for (const width of [1280, 375, 320]) for (const [role, names] of Object.entries
     }
   });
 }
+
+for (const width of [1280, 375, 320]) test(`the settings menu fits and is accessible at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await signIn(page, "role-employee");
+  const icon = page.getByRole("button", { name: "Settings and account" }), card = page.locator(".settings-card");
+  if (width === 1280) {
+    await icon.hover(); // pointing at the icon is enough with a mouse
+    await expect(card).toBeVisible();
+    await page.mouse.move(400, 500);
+    await expect(card).toHaveCount(0);
+  }
+  await icon.click();
+  const box = await card.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(v => v.id)).toEqual([]);
+  await page.screenshot({ path: `test-results/settings-menu-${width}.png` });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: /Connect with development token/ })).toBeVisible();
+});
 
 test("the phone menu closes with Escape or a tap beside it, and is out of the way when closed", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
