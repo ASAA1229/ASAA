@@ -60,7 +60,7 @@
 | ASAA-HR-08 | Performance management (goals, reviews, calibration) | Workday Performance, Keka PMS | `goal` register only | Partial | Review cycles, ratings, calibration, 360 feedback | P2 | - |
 | ASAA-HR-09 | Learning management | Workday Learning | none | Missing | Courses, enrolments, completion, certifications | P2 | - |
 | ASAA-HR-10 | Benefits administration | Workday Benefits | none | Missing | Plans, enrolment, eligibility, life events | P2 | - |
-| ASAA-HR-11 | Employee self-service (payslips, declarations, profile changes) | Keka ESS, Workday mobile | own leave, timesheets, expenses, notification preferences | Partial | No payslip view, tax declarations or profile-change requests | P1 | PAY-10 |
+| ASAA-HR-11 | Employee self-service (payslips, declarations, profile changes) | Keka ESS, Workday mobile | My work page (own details and leave), timesheets, expenses, notification preferences; `asaa_people/self_service.py`, `tests/test_self_service.py` | Partial | No payslip view, tax declarations or profile-change requests | P1 | PAY-10 |
 | ASAA-HR-12 | Employee documents and restricted access | Workday documents | `hr/employees/{id}/documents`, `tests/test_people.py` | Implemented | Metadata only; no file storage | P1 | - |
 | ASAA-HR-13 | Employee asset custody | Keka assets | `hr/employees/{id}/assets`, `tests/test_people.py` | Implemented | - | P2 | - |
 | ASAA-HR-14 | Workforce analytics | Workday People Analytics | `GET /api/v1/reports/headcount`, `tests/test_operational_reports.py` | Partial | Headcount only; no attrition, diversity or cost analytics | P2 | - |
@@ -136,7 +136,7 @@
 | ASAA-BI-06 | Executive dashboard | All suites | Overview workspace | Partial | GL-based KPIs | P2 | FIN-05 |
 | ASAA-PLAT-01 | Authentication: OIDC/JWT verification, MFA claim enforcement | Okta/Entra | `asaa_ap/security.py`, `src/identity/`, `tests/test_security.py`, `tests/test_oidc_mfa_fake_provider.py` | Implemented | Tested against fakes and a local Keycloak only | P0 | - |
 | ASAA-PLAT-02 | RBAC roles, assignments and data scopes | ServiceNow ACLs | `asaa_governance/authorization.py`, `scope.py`, `tests/test_authorization.py`, `tests/test_data_scopes.py` | Implemented | - | P0 | - |
-| ASAA-PLAT-03 | Identity sync (Keycloak, SCIM) | Workday-to-IdP provisioning | `asaa_identity/`, `tests/test_identity_sync.py`, `tests/test_scim_provider.py` | Needs Verification | Verified against fakes only; live IdP acceptance open | P1 | owner IdP |
+| ASAA-PLAT-03 | Identity sync (Keycloak, SCIM) and login requests with Auth0 invitations | Workday-to-IdP provisioning | `asaa_identity/`, `tests/test_identity_sync.py`, `tests/test_scim_provider.py`, `tests/test_access_requests.py` | Needs Verification | Verified against fakes only; live IdP acceptance open | P1 | owner IdP |
 | ASAA-PLAT-04 | Notifications (outbox, retry, templates, preferences) | ServiceNow notifications | `asaa_notifications/`, `tests/test_notifications.py` | Partial | Only the in-memory provider exists; no email/SMS delivery | P1 | owner provider choice |
 | ASAA-PLAT-05 | Integration events, outbox, retry, ecosystem contracts | MuleSoft-style eventing | `asaa_integration/`, `contracts/ecosystem/v1/`, `tests/test_integration_*.py` | Implemented | GL events are not emitted yet | P1 | - |
 | ASAA-PLAT-06 | Master data governance | SAP MDG | `asaa_governance/api.py`, `tests/test_master_data.py` | Implemented | - | P1 | - |
