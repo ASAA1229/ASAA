@@ -80,6 +80,17 @@ On `main` as `8921aaa2`. Tested with a local copy in a real browser as five role
 - The bell counts the requests that wait for the signed-in person's decision and opens them. Help explains the open page, and "On this page" jumps to a section.
 - Lists loaded 50 records without saying so; they now load up to 200, and the overview says when there may be more.
 
+### Data protection, implemented, not released
+
+Tested locally on SQLite and PostgreSQL and in a real browser at 1280 and 375 px. **No privacy notice is shown until the owner has completed, reviewed and published the text.** Nothing here is legal advice.
+
+- Privacy notice (`/api/v1/privacy`, page Privacy & data retention): HR edits a draft, only the owner publishes it, every version is numbered, and each person's confirmation is recorded. A new version asks everybody again. The confirmation shows that the notice was given; it is not consent.
+- My work: a person asks for a copy, a correction or erasure of their own data and follows the answer.
+- Export: HR downloads everything ASAA holds about one employee as a file, checks it and hands it over. Other people's ids and legal holds are left out.
+- Erasure: one person sends it, another one approves it; the person concerned can do neither. It is refused while a legal hold is active, while the person works here, or while a login, expense claim or payroll run is still open. Name, contact details, sign-in link and messages are always erased. Payroll, time and finance records are never deleted, only made anonymous. Documents, employment, leave and attendance records are deleted only after a retention period that the owner has set. The result lists what was kept and why.
+- Not covered: the account at the login provider, files that a document record points at, database backups, names typed into register entries, notes or audit trail reasons, and people who are customers or suppliers. The page lists these for each erasure, except customers and suppliers.
+- Migration `0038` adds five tables. New permissions are in `asaa_identity/access_roles.py`; the Auth0 roles need them before the page works. Reading and confirming the notice needs no permission.
+
 ### Implemented, testing pending
 
 - Creating, approving and changing records while signed in to the live site.

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, CalendarDays, RefreshCw, UserRound, Users } from "lucide-react";
 import { canOpen, has } from "./pageAccess.js";
 import { today } from "./timeZones.js";
+import { MyDataRequests } from "./PrivacyWorkspace.jsx";
 import { count, day, statusClass as badge } from "./format.js";
 
 const Heading = ({ icon: Icon, title, text, children }) => <div className="people-panel-heading"><div className="people-heading-icon"><Icon size={18}/></div><div><h2>{title}</h2><p>{text}</p></div>{children}</div>;
@@ -53,6 +54,7 @@ export function MyWorkWorkspace({ api, claims, setSection }) {
       {me && !me.linked && <Nothing title="Your sign-in is not linked to an employee record yet" text="After you accept an invitation this can take a minute: select Refresh. If it stays like this, ask HR."/>}
     </section>
     {showLeave && <MyLeave api={api}/>}
+    {me?.linked && <MyDataRequests api={api}/>}
     <section className="people-panel"><Heading icon={ArrowUpRight} title="Go to" text="Your other pages"/>
       <div className="module-list">{LINKS.filter(([page]) => canOpen(page, claims)).map(([page, hint]) => <button key={page} onClick={() => setSection(page)}><span className="module-icon"><ArrowUpRight size={18}/></span><span><b>{page}</b><small>{hint}</small></span></button>)}</div>
     </section>

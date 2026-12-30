@@ -55,8 +55,8 @@ def main() -> int:
     public = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
     now = datetime.now(timezone.utc)
 
-    def token(subject, permissions):
-        return jwt.encode({"sub": subject, "name": subject, "org_id": "e2e-org", "iss": ISSUER, "aud": AUDIENCE, "iat": now,
+    def token(subject, permissions, org="e2e-org"):
+        return jwt.encode({"sub": subject, "name": subject, "org_id": org, "iss": ISSUER, "aud": AUDIENCE, "iat": now,
                            "exp": now + timedelta(hours=4), "permissions": permissions}, key, algorithm="RS256")
 
     args.token_file.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,10 @@ def main() -> int:
                                            "approver": token("e2e-approver", APPROVER_PERMISSIONS),
                                            # The roles people are really given, one token each, and an owner for the approvals.
                                            **{f"role-{key}": token(f"role-{key}", sorted(role.permissions)) for key, role in ACCESS_ROLES.items()},
-                                           "role-owner": token("role-owner", sorted(ACCESS_ROLES["hr"].permissions | OWNER_ONLY | {"identity:link:write", "identity:sync:read"}))}))
+                                           "role-owner": token("role-owner", sorted(ACCESS_ROLES["hr"].permissions | OWNER_ONLY | {"identity:link:write", "identity:sync:read"})),
+                                           # A second organization: once it publishes a privacy notice, everybody in it is asked to read it.
+                                           **{f"privacy-{key}": token(f"privacy-{key}", sorted(ACCESS_ROLES[key].permissions), "e2e-privacy") for key in ("employee", "hr", "approver")},
+                                           "privacy-owner": token("privacy-owner", sorted(ACCESS_ROLES["hr"].permissions | OWNER_ONLY), "e2e-privacy")}))
 
     tmp = tempfile.mkdtemp(prefix="asaa-e2e-")
     # Ambient identity settings (for example a developer's ASAA_AP_JWT_JWKS_URL) would take precedence over the generated key.

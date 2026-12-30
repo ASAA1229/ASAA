@@ -841,7 +841,7 @@
       "story_refs": [],
       "state": "functional",
       "release_scope": "p1_pending_scope_decision",
-      "notes": "Governed register(s) retention_rule: API /api/v1/registers, versioned records, maker-checker review, audit events, per-register permissions. Records govern information; they do not enforce it (for example no automatic deletion job)."
+      "notes": "Privacy notice with versions and confirmations, personal-data requests, export, erasure with a second person, legal holds and retention periods: API /api/v1/privacy (asaa_privacy). An erasure applies the retention periods when it is approved; no job deletes records by itself. Governed register retention_rule: API /api/v1/registers, maker-checker review; its entries are information and are not enforced."
     },
     {
       "name": "Security operations",

@@ -21,6 +21,8 @@ import { CreateRequestContext, focusForm } from "./useCreateRequest.js";
 import MeetingPlanner from "./MeetingPlanner.jsx";
 import SettingsMenu from "./SettingsMenu.jsx";
 import AccessWorkspace from "./AccessWorkspace.jsx";
+import PrivacyWorkspace from "./PrivacyWorkspace.jsx";
+import { PrivacyNoticeDialog, usePrivacyNotice } from "./PrivacyNotice.jsx";
 import { MyTeamWorkspace, MyWorkWorkspace } from "./MyWorkspaces.jsx";
 import { canOpen, has, workspaceLabel } from "./pageAccess.js";
 import { count } from "./format.js";
@@ -37,7 +39,7 @@ import {
   Landmark, ClipboardList, CircleDollarSign, UserRound
 } from "lucide-react";
 
-const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [], leaveReviews: [], teamLeave: [], teamTimesheets: [], teamExpenses: [], loginRequests: [] };
+const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [], leaveReviews: [], teamLeave: [], teamTimesheets: [], teamExpenses: [], loginRequests: [], privacyRequests: [] };
 const API_DEFAULT = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8001";
 const MODULE_ICONS = {
   "Overview": LayoutDashboard, "Organization & entities": Building2, "Departments & teams": Users,
@@ -162,6 +164,10 @@ function App() {
     }
     return response.status === 204 ? null : response.json();
   }, [token]);
+
+  const privacy = usePrivacyNotice(api, connected && !!token);
+  const askPrivacy = !!privacy.notice && !privacy.acceptedAt;
+  useEffect(() => { if (askPrivacy) setModal(current => current || "privacy"); }, [askPrivacy, privacy.notice]);
 
   const refresh = async () => {
     if (!token) return;
@@ -291,7 +297,7 @@ function App() {
         <div className="crumb"><span>ASAA</span><b>/</b><strong>{section}</strong></div>
         <div className="top-actions"><div className="system-status" title={waking ? "Waking server" : connected ? "API connected" : "Not connected"}><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/><span className={connected && !waking ? "status-quiet" : undefined}>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</span></div><button className="icon-btn" title="Help" aria-label="Help with this page" onClick={() => setModal("help")}><CircleHelp size={20}/></button><button className="icon-btn notification-btn" title="Waiting for you" aria-label={waitingCount ? `Waiting for you: ${waitingCount}` : "Waiting for you: nothing"} onClick={() => setModal("waiting")}><Bell size={20}/>{waitingCount > 0 && <i aria-hidden="true">{waitingCount > 99 ? "99+" : waitingCount}</i>}</button>
           <SettingsMenu name={token ? (displayName || "Signed in") : "Not signed in"} email={token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "") : ""} signedIn={!!token}
-            onConnection={() => setModal("connection")} onSettings={token || previewMode ? () => setSection("Settings") : null} onSignOut={signOut}/></div>
+            onConnection={() => setModal("connection")} onSettings={token || previewMode ? () => setSection("Settings") : null} onPrivacy={privacy.notice ? () => setModal("privacy") : null} onSignOut={signOut}/></div>
       </header>
 
       <div className="content" id="main-content" tabIndex={-1}>
@@ -336,7 +342,8 @@ function App() {
           {section === "Notifications & reminders" && <NotificationsWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Governance" && <GovernanceWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Calendar & meetings" && <MeetingPlanner api={api} claims={claims} connected={!!token}/>}
-          {REGISTER_WORKSPACES[section] && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
+          {section === "Privacy & data retention" && token && <PrivacyWorkspace api={api} claims={claims}/>}
+          {REGISTER_WORKSPACES[section] && (section !== "Privacy & data retention" || !token || has(claims, "register:retention_rule:read")) && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Integrations & connectors" && <><EcosystemStatusPanel api={api} claims={claims} connected={!!token}/><IntegrationEventsPanel api={api} claims={claims} connected={!!token}/></>}
           {section === "Settings" && <SettingsPanel apiBase={apiBase} organizationId={organizationId} account={token ? (displayEmail || displayName) : ""} openConnection={() => setModal("connection")}/>}
           {!ROUTED_WORKSPACES.includes(section) && <ModuleWorkspace name={section} connected={!!token} setSection={setSection} claims={claims}/>}
@@ -345,8 +352,9 @@ function App() {
       </div>
     </main>
 
-    {modal && <Modal title={MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
+    {modal && (modal !== "privacy" || privacy.notice) && <Modal title={modal === "privacy" ? privacy.notice.title : MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
+       modal === "privacy" ? <PrivacyNoticeDialog {...privacy} onClose={() => setModal("")}/> :
        modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
        modal === "waiting" ? <WaitingList signedIn={!!token} decisions={decisions} mine={mine} reviewer={decides(claims)} onOpen={page => { setModal(""); setSection(page); }}/> :
        modal === "outline" ? <div className="outline-list">{outline.map((title, index) => <button key={`${title}-${index}`} onClick={() => { setModal(""); setTimeout(() => goToSection("main-content", index)); }}>{title}</button>)}</div> :
