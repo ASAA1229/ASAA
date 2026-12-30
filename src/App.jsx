@@ -19,6 +19,7 @@ import { describeError } from "./apiErrors.js";
 import { CREATE_OPTIONS, createSections, pageFor } from "./createOptions.js";
 import { CreateRequestContext, focusForm } from "./useCreateRequest.js";
 import MeetingPlanner from "./MeetingPlanner.jsx";
+import SettingsMenu from "./SettingsMenu.jsx";
 import AccessWorkspace from "./AccessWorkspace.jsx";
 import { MyTeamWorkspace, MyWorkWorkspace } from "./MyWorkspaces.jsx";
 import { canOpen, has, workspaceLabel } from "./pageAccess.js";
@@ -66,15 +67,12 @@ const MODULE_ICONS = {
   "Reports & dashboards": ChartNoAxesCombined, "Forecasting & scenarios": ChartNoAxesCombined,
   "AI intelligence": Gauge, "Automation & agents": Activity, "Settings": Settings2
 };
-const NAV = MODULE_GROUPS.map(group => ({ group: group.group, items: group.items.map(item => [item.name, MODULE_ICONS[item.name] || LayoutDashboard]) }));
+// Settings opens from the icon at the top, so the menu does not repeat it.
+const NAV = MODULE_GROUPS.map(group => ({ group: group.group, items: group.items.filter(item => item.name !== "Settings").map(item => [item.name, MODULE_ICONS[item.name] || LayoutDashboard]) }));
 const MODULE_INFO = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.items.map(item => [item.name, { ...item, group: group.group }])));
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const greeting = (hour = new Date().getHours()) => hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-const initialsOf = text => {
-  const parts = String(text || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase() || "?";
-};
 const decodeClaims = token => {
   try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
 };
@@ -226,6 +224,7 @@ function App() {
   const signInSso = async () => { try { setSsoError(""); await startSsoSignIn(); } catch (err) { setSsoError(err.message || "SSO sign-in could not start."); } };
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(""), 2800); return () => clearTimeout(id); }, [toast]);
 
+  const signOut = () => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); };
   const stats = useMemo(() => {
     const pendingExpenses = data.expenses.filter(x => ["Submitted", "Approved"].includes(x.status)).length;
     return { pendingExpenses, waiting: waitingItems(data, claims, me?.subject || claims.sub) };
@@ -279,21 +278,20 @@ function App() {
     {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)}/>}
     <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="brand"><div className="brand-mark">A</div><div><strong>ASAA</strong><span>OPERATING PLATFORM</span></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
-      <div className="workspace-switch"><div className="workspace-avatar">A</div><div><b>ASAA Workspace</b><small>{token ? workspaceLabel(claims) : "Not signed in"}</small></div></div>
       <div className="sidebar-search"><Search size={15}/><input value={navSearch} onChange={e=>setNavSearch(e.target.value)} aria-label="Find a module" placeholder="Find a module…"/>{navSearch && <button onClick={()=>setNavSearch("")} aria-label="Clear module search"><X size={13}/></button>}</div>
       <nav>
         {shownMenu.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.map(([name, Icon]) => <button key={name} aria-current={section === name ? "page" : undefined} className={`nav-item ${section === name ? "active" : ""}`} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i title="Expense claims in progress">{stats.pendingExpenses}</i>}</button>)}</div>)}
         {!shownMenu.length && <p className="nav-empty" role="status">No page is called “{navSearch}”.{token && " Pages outside your role are not listed."}</p>}
       </nav>
-      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Secure workspace</span></div><button className="nav-item" onClick={() => setModal("connection")}><Settings2 size={17}/>Connection settings</button></div>
-      <div className="sidebar-user"><div className="user-avatar">{token ? initialsOf(displayName) : "PV"}</div><div><b>{token ? (displayName || "Signed in") : "Preview visitor"}</b><small>{token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "Signed-in account") : "Unauthenticated UI preview"}</small></div><button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={() => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); }}><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
       <header className="topbar">
         <button ref={menuButton} className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button>
         <div className="crumb"><span>ASAA</span><b>/</b><strong>{section}</strong></div>
-        <div className="top-actions"><div className="system-status"><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</div><button className="icon-btn" title="Help" aria-label="Help with this page" onClick={() => setModal("help")}><CircleHelp size={20}/></button><button className="icon-btn notification-btn" title="Waiting for you" aria-label={waitingCount ? `Waiting for you: ${waitingCount}` : "Waiting for you: nothing"} onClick={() => setModal("waiting")}><Bell size={20}/>{waitingCount > 0 && <i aria-hidden="true">{waitingCount > 99 ? "99+" : waitingCount}</i>}</button><div className="top-avatar" title={token ? displayName : "Preview visitor"}>{token ? initialsOf(displayName) : "PV"}</div></div>
+        <div className="top-actions"><div className="system-status" title={waking ? "Waking server" : connected ? "API connected" : "Not connected"}><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/><span className={connected && !waking ? "status-quiet" : undefined}>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</span></div><button className="icon-btn" title="Help" aria-label="Help with this page" onClick={() => setModal("help")}><CircleHelp size={20}/></button><button className="icon-btn notification-btn" title="Waiting for you" aria-label={waitingCount ? `Waiting for you: ${waitingCount}` : "Waiting for you: nothing"} onClick={() => setModal("waiting")}><Bell size={20}/>{waitingCount > 0 && <i aria-hidden="true">{waitingCount > 99 ? "99+" : waitingCount}</i>}</button>
+          <SettingsMenu name={token ? (displayName || "Signed in") : "Not signed in"} email={token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "") : ""} signedIn={!!token}
+            onConnection={() => setModal("connection")} onSettings={token || previewMode ? () => setSection("Settings") : null} onSignOut={signOut}/></div>
       </header>
 
       <div className="content" id="main-content" tabIndex={-1}>
@@ -343,7 +341,6 @@ function App() {
           {section === "Settings" && <SettingsPanel apiBase={apiBase} organizationId={organizationId} account={token ? (displayEmail || displayName) : ""} openConnection={() => setModal("connection")}/>}
           {!ROUTED_WORKSPACES.includes(section) && <ModuleWorkspace name={section} connected={!!token} setSection={setSection} claims={claims}/>}
           </>}
-          <footer className="page-footer"><span>ASAA · Enterprise Operating Platform</span><span>Secure by design <ShieldCheck size={13}/></span></footer>
         </>}
       </div>
     </main>
@@ -353,10 +350,10 @@ function App() {
        modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
        modal === "waiting" ? <WaitingList signedIn={!!token} decisions={decisions} mine={mine} reviewer={decides(claims)} onOpen={page => { setModal(""); setSection(page); }}/> :
        modal === "outline" ? <div className="outline-list">{outline.map((title, index) => <button key={`${title}-${index}`} onClick={() => { setModal(""); setTimeout(() => goToSection("main-content", index)); }}>{title}</button>)}</div> :
-       modal === "quick" ? sections.map(({ title, options }) => <section className="quick-section" key={title} aria-label={title || section}>{title && <h3>{title}</h3>}<div className="quick-grid">{options.map(option => {
+       modal === "quick" ? <>{section === "Overview" && <p className="help-text">The everyday records. Each page offers its own when you open it.</p>}{sections.map(({ title, options }) => <section className="quick-section" key={title} aria-label={title || section}>{title && <h3>{title}</h3>}<div className="quick-grid">{options.map(option => {
          const Icon = MODULE_ICONS[option.on[0]] || Plus;
          return <button className="quick-option" key={option.key} onClick={() => startCreate(option)}><Icon size={20}/><b>{option.label}</b><span>{option.hint}</span></button>;
-       })}</div></section>) :
+       })}</div></section>)}</> :
        <RecordForm kind={modal} onCancel={() => setModal("")} onSave={createRecord}/>}
     </Modal>}
     {toast && <div className="toast" role="status" aria-live="polite"><Check size={16}/>{toast}</div>}

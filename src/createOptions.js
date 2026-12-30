@@ -1,11 +1,11 @@
 // What "Create new" offers on each page.
-import { MODULE_GROUPS, REGISTER_WORKSPACES } from "./workspaces/registry.js";
+import { REGISTER_WORKSPACES } from "./workspaces/registry.js";
 import { WF_BASE } from "./workforceFinancePath.js";
 
-const HR = "People & Workforce";
 const AR = "AR · Receivables", AP = "AP · Payables";
 const PICK_EMPLOYEE = ".people-picker select"; // these forms appear once an employee is chosen
-const GROUP_OF = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.items.map(item => [item.name, group.group])));
+// The overview belongs to no area, so it offers what people add most often. Everything else is on its own page.
+const EVERYDAY = ["my-leave", "timesheet", "expense", "employee", "login", "customer", "invoice", "supplier", "purchase", "project"];
 
 /**
  * key, label and hint are shown. `needs` lists the permissions the form requires. `on` lists the pages that hold the form, `also` related pages
@@ -90,22 +90,12 @@ const REGISTERS = [...new Set(Object.values(REGISTER_WORKSPACES).flat())].map(ty
 
 export const CREATE_OPTIONS = [...FORMS, ...REGISTERS];
 
-/**
- * The choices for a page as [{ title, options }]. A page offers its own records only; the HR pages add the other HR records below,
- * and the overview lists everything by area. Choices the account may not use are left out.
- */
+/** The choices for a page as [{ title, options }]: only the records that page works with, without those the account may not use. */
 export function createSections(page, claims) {
   const granted = new Set(Array.isArray(claims?.permissions) ? claims.permissions : []);
-  const allowed = CREATE_OPTIONS.filter(option => option.needs.every(permission => granted.has(permission)));
-  let sections;
-  if (page === "Overview") {
-    sections = MODULE_GROUPS.map(({ group }) => ({ title: group, options: allowed.filter(option => GROUP_OF[option.on[0]] === group) }));
-  } else {
-    const own = allowed.filter(option => option.on.includes(page) || option.also?.includes(page));
-    sections = [{ title: "", options: own }];
-    if (GROUP_OF[page] === HR) sections.push({ title: "Other HR records", options: allowed.filter(option => GROUP_OF[option.on[0]] === HR && !own.includes(option)) });
-  }
-  return sections.filter(section => section.options.length);
+  const shown = page === "Overview" ? option => EVERYDAY.includes(option.key) : option => option.on.includes(page) || option.also?.includes(page);
+  const options = CREATE_OPTIONS.filter(option => shown(option) && option.needs.every(permission => granted.has(permission)));
+  return options.length ? [{ title: "", options }] : [];
 }
 
 /** The page that opens the form: the current one when it holds it. */
