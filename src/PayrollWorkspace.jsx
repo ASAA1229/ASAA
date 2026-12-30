@@ -105,12 +105,12 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
   if (!connected) return <section className="payroll-panel"><Empty title="Connect an authorized session" text="Payroll and compensation records are not available in preview mode."/></section>;
 
   return <div className="payroll-workspace">
-    <div className="payroll-statusbar"><div><span className="status-dot online"/><b>Payroll API connected</b><small>Compensation and payroll permissions are evaluated separately</small></div><button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh"}</button></div>
+    <div className="payroll-statusbar"><div><span className="status-dot online"/><b>Payroll records</b><small>Seeing salaries and running payroll are separate permissions</small></div><button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh"}</button></div>
     {notice && <div className="people-notice success"><CheckCircle2 size={16}/>{notice}</div>}
     {error && <div className="people-notice error"><AlertCircle size={16}/>{error}</div>}
 
     {can("payroll:compensation:read") && <section className="payroll-panel">
-      <Heading icon={LockKeyhole} title="Restricted compensation records" subtitle="Visible only with payroll:compensation:read"/>
+      <Heading icon={LockKeyhole} title="Restricted compensation records" subtitle="Salaries of one employee. Only people with the salary permission see this."/>
       {can("hr:employee:read") ? <label className="payroll-picker">Employee record<select value={selectedEmployeeId} onChange={e=>setSelectedEmployeeId(e.target.value)}><option value="">Select employee…</option>{data.employees.map(x=><option key={x.id} value={x.id}>{x.first_name} {x.last_name} · {x.employee_code || x.id}</option>)}</select></label> : <label className="payroll-picker">Employee ID<input value={selectedEmployeeId} onChange={e=>setSelectedEmployeeId(e.target.value)} placeholder="Enter authorized employee ID"/></label>}
       {compensation.map(item=><article className="payroll-record" key={item.id}><div><b>{item.currency} {money(item.gross_amount,item.currency)} · {item.frequency}</b><span className={statusClass(item.status)}>{item.status}</span></div><small>{item.pay_basis} · Effective {dateText(item.effective_from)} – {dateText(item.effective_to)}</small>
         {item.status==="Pending Approval" && can("payroll:compensation:approve") && <div className="payroll-actions"><button className="btn btn-quiet" disabled={busy||item.created_by===claims.sub} onClick={()=>run("/api/v1/payroll/compensation/"+item.id+"/decision","POST",{decision:"Approved",approval_note:"Independently reviewed"},"Compensation approved.")}>Approve</button><button className="btn btn-quiet" disabled={busy||item.created_by===claims.sub} onClick={()=>run("/api/v1/payroll/compensation/"+item.id+"/decision","POST",{decision:"Rejected",approval_note:"Returned after independent review"},"Compensation rejected.")}>Reject</button></div>}
@@ -153,7 +153,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
     </section>}
 
     {can("payroll:read") && <section className="payroll-panel">
-      <Heading icon={CalendarDays} title="Payroll periods" subtitle="Period dates and lifecycle are controlled by the API" count={data.periods.length}/>
+      <Heading icon={CalendarDays} title="Payroll periods" subtitle="The months or weeks that payroll is run for" count={data.periods.length}/>
       {can("payroll:period:write") && <form className="payroll-form" aria-label="Payroll period" onSubmit={e=>submit(e,"/api/v1/payroll/periods",{period_code:form.period_code,start_date:form.period_start,end_date:form.period_end},"Payroll period created.")}>
         {field("period_code","Period code")}{field("period_start","Start date","date")}{field("period_end","End date","date")}
         <button className="btn btn-primary" disabled={busy}>Create period</button>
@@ -201,7 +201,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
       {summary?.status && <p className="payroll-footnote">Current run status: <b>{summary.status}</b>. Payment initiation and statutory filing are not performed here.</p>}
     </section>}
 
-    <div className="payroll-boundary"><ShieldCheck size={15}/><span>Compensation is shown only with payroll:compensation:read. API authorization is authoritative. This workspace validates supplied arithmetic; calculation uses only an owner-entered, independently approved rule set and never initiates salary payments.</span></div>
+    <div className="payroll-boundary"><ShieldCheck size={15}/><span>Salaries are shown only to people with the salary permission. Payroll is calculated only with rules the owner entered and a second person approved. ASAA never pays salaries by itself.</span></div>
   </div>;
 }
 

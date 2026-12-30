@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, RefreshCw, X } from "lucide-react";
 import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 import { plusDays, today } from "./timeZones.js";
+import { day, statusClass } from "./format.js";
 import { useCreateRequest } from "./useCreateRequest.js";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
-const cell = value => (value === null || value === undefined || value === "" ? "-" : String(value));
+const cell = value => (value === null || value === undefined || value === "" ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(value) ? day(value) : String(value));
 
 function useList(api, path, enabled, version) {
   const [state, setState] = useState({ rows: [], loading: false, error: "" });
@@ -50,14 +51,14 @@ function Messages({ error, notice }) {
 }
 
 /* A list panel: columns are [header, accessor], actions are [label, permission, applies(row), handler(row)]. */
-function RecordTable({ title, description, list, columns, actions = [], permissions, busy }) {
+function RecordTable({ title, description, empty, list, columns, actions = [], permissions, busy }) {
   return <section className="panel list-panel">
     <div className="list-heading"><div><h2>{title}</h2><p>{description}</p></div>
       <button className="btn btn-quiet" onClick={list.reload} disabled={list.loading}><RefreshCw size={14} />Refresh</button></div>
     {list.error && <div className="notice" role="alert">{list.error}</div>}
-    {!list.rows.length && !list.loading ? <div className="admin-empty"><b>No records</b><span>Nothing to show for this session yet.</span></div>
+    {!list.rows.length && !list.loading ? <div className="admin-empty"><b>Nothing here yet</b><span>{empty || `${title.replace(/ \(.*\)$/, "")} appear here once they are added.`}</span></div>
       : <div className="table-wrap"><table><thead><tr>{columns.map(([h]) => <th key={h}>{h}</th>)}{actions.length > 0 && <th>Actions</th>}</tr></thead>
-        <tbody>{list.rows.map(row => <tr key={row.id}>{columns.map(([h, get]) => <td key={h}>{cell(get(row))}</td>)}
+        <tbody>{list.rows.map(row => <tr key={row.id}>{columns.map(([h, get]) => <td key={h}>{h === "Status" && get(row) ? <span className={statusClass(get(row))}>{get(row)}</span> : cell(get(row))}</td>)}
           {actions.length > 0 && <td>{actions.filter(([, perm, applies]) => permissions.includes(perm) && applies(row)).map(([label, , , handler]) =>
             <button key={label} className="btn btn-quiet" disabled={busy} onClick={() => handler(row)}>{label}</button>)}</td>}</tr>)}</tbody></table></div>}
   </section>;
@@ -154,7 +155,7 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
         </div>)}
         <div className="form-grid-actions"><button type="button" className="btn btn-quiet" onClick={() => setOrder(o => ({ ...o, lines: [...o.lines, blankLine()] }))}><Plus size={14} />Add line</button>
           <button type="button" className="btn btn-quiet" onClick={() => setOrder(null)}>Cancel</button><button className="btn btn-primary" disabled={busy}>Save draft order</button></div></form>}</section>}
-    {permissions.includes("ap:po:read") && <RecordTable title="Purchase orders" description="Maker-checker approval, then issue to the supplier. Goods are received against issued orders." list={pos} permissions={permissions} busy={busy}
+    {permissions.includes("ap:po:read") && <RecordTable title="Purchase orders" description="A second person approves an order before it is issued to the supplier. Goods are received against issued orders." list={pos} permissions={permissions} busy={busy}
       columns={[["Number", r => r.po_number], ["Supplier", r => nameOf(suppliers, r.supplier_id, supplierName)], ["Currency", r => r.currency], ["Total", r => r.total], ["Status", r => r.status]]}
       actions={[["Approve", "ap:po:review", r => r.status === "Draft", decide("/api/v1/ap/purchase-orders", "approve")], ["Reject", "ap:po:review", r => r.status === "Draft", decide("/api/v1/ap/purchase-orders", "reject")],
         ["Issue", "ap:po:issue", r => r.status === "Approved", r => run(() => post(`/api/v1/ap/purchase-orders/${r.id}/issue`), "Purchase order issued.", reloadAll)],

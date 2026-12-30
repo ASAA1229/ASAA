@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
 import { ArrowDownLeft, Check, FileText, Plus, Receipt, Send, Wallet, X } from "lucide-react";
 import { plusDays, today } from "./timeZones.js";
+import { count, day, statusClass } from "./format.js";
+import { daysOverdue, isOpenInvoice, receivableAges, total } from "./overviewData.js";
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value || 0));
 const blankLine = () => ({ description: "", quantity: "1", unit_price: "", tax_amount: "0.00" });
@@ -23,11 +25,12 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
   const [receiptForm, setReceiptForm] = useState({ customer_id: "", currency: "INR", amount: "", received_date: today(), reference: "", method: "", allocations: [] });
 
   const filteredInvoices = useMemo(() => invoices.filter(row =>
-    [row.invoice_number, row.customer_id, row.status, row.notes].filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [invoices, query]);
+    [row.invoice_number, customers.find(customer => customer.id === row.customer_id)?.legal_name, row.status, row.notes].filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [invoices, customers, query]);
   const activeCustomers = customers.filter(row => row.status === "Active");
   const invoiceTotal = invoiceForm.lines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.unit_price || 0) + Number(line.tax_amount || 0), 0);
-  const outstanding = invoices.reduce((sum, row) => sum + Number(row.outstanding || 0), 0);
+  const owed = receivableAges(invoices, today());
+  const customerName = id => customers.find(customer => customer.id === id)?.legal_name || "";
 
   const changeInvoice = (key, value) => setInvoiceForm(current => ({ ...current, [key]: value }));
   const changeLine = (index, key, value) => setInvoiceForm(current => ({ ...current, lines: current.lines.map((line, i) => i === index ? { ...line, [key]: value } : line) }));
@@ -78,10 +81,10 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
 
   return <div className="receivables-workspace">
     <section className="metric-grid">
-      <div className="metric-card"><div className="metric-top"><span>Customers</span><i><ArrowDownLeft size={17}/></i></div><strong>{customers.length}</strong><small>Customer master records</small></div>
-      <div className="metric-card"><div className="metric-top"><span>Invoices</span><i><FileText size={17}/></i></div><strong>{invoices.length}</strong><small>Draft and issued invoices</small></div>
-      <div className="metric-card"><div className="metric-top"><span>Outstanding</span><i><Wallet size={17}/></i></div><strong>{money(outstanding)}</strong><small>From current invoice balances</small></div>
-      <div className="metric-card"><div className="metric-top"><span>Receipts</span><i><Receipt size={17}/></i></div><strong>{receipts.length}</strong><small>Recorded receipt entries</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Customers</span><i><ArrowDownLeft size={17}/></i></div><strong>{total(customers)}</strong><small>Customer records</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Invoices</span><i><FileText size={17}/></i></div><strong>{total(invoices)}</strong><small>Draft and issued invoices</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Outstanding</span><i><Wallet size={17}/></i></div><strong>{owed.length ? owed.map(entry => <span className="metric-line" key={entry.currency}>{money(entry.total, entry.currency)}</span>) : money(0)}</strong><small>Issued invoices not fully paid</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Receipts</span><i><Receipt size={17}/></i></div><strong>{total(receipts)}</strong><small>Payments received</small></div>
     </section>
     <section className="panel list-panel">
       <div className="list-heading"><div><h2>Accounts receivable</h2><p>Customers, draft and issued invoices, receipt records and allocations.</p></div><div className="receivable-actions">
@@ -91,7 +94,7 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
       </div></div>
       {error && <div className="notice">{error}</div>}{notice && <div className="receivable-success"><Check size={15}/>{notice}</div>}
       {mode === "invoice" && <form className="receivable-form" aria-label="New invoice" onSubmit={createInvoice}>
-        <div className="receivable-form-head"><div><h3>Create invoice draft</h3><p>Amounts and totals are calculated and validated by the API.</p></div><button type="button" className="icon-btn" aria-label="Close form" onClick={closeMode}><X size={16}/></button></div>
+        <div className="receivable-form-head"><div><h3>Create invoice draft</h3><p>Totals are checked again when you save.</p></div><button type="button" className="icon-btn" aria-label="Close form" onClick={closeMode}><X size={16}/></button></div>
         <div className="receivable-fields">
           <label>Customer<select required value={invoiceForm.customer_id} onChange={e => changeInvoice("customer_id", e.target.value)}><option value="">Select an active customer</option>{activeCustomers.map(row => <option key={row.id} value={row.id}>{row.legal_name}</option>)}</select></label>
           <label>Invoice number (optional)<input value={invoiceForm.invoice_number} onChange={e => changeInvoice("invoice_number", e.target.value)}/></label>
@@ -125,18 +128,18 @@ export default function ReceivablesWorkspace({ customers = [], invoices = [], re
         {eligibleInvoices.length > 0 && <div className="receivable-allocation"><h4>Allocate to invoices (optional)</h4>{eligibleInvoices.map(row => <label key={row.id}><span>{row.invoice_number || row.id.slice(0, 8)} · outstanding {money(row.outstanding, row.currency)}</span><input type="number" min="0" max={row.outstanding} step="0.01" placeholder="0.00" value={receiptForm.allocations.find(item => item.invoice_id === row.id)?.amount || ""} onChange={e => setReceiptForm(current => ({ ...current, allocations: [...current.allocations.filter(item => item.invoice_id !== row.id), { invoice_id: row.id, amount: e.target.value }] }))}/></label>)}<p>Allocated: {money(allocationTotal, receiptForm.currency)} · Receipt: {money(receiptForm.amount, receiptForm.currency)}</p></div>}
         <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={closeMode}>Cancel</button><button className="btn btn-primary" disabled={busy || allocationTotal > Number(receiptForm.amount || 0)}>{busy ? "Recording…" : "Record receipt"}</button></div>
       </form>}
-      <div className="list-tools"><div className="search-box"><FileText size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search invoices…"/></div><span>{filteredInvoices.length} invoices</span></div>
+      <div className="list-tools"><div className="search-box"><FileText size={16}/><input value={query} onChange={e => setQuery(e.target.value)} aria-label="Search invoices" placeholder="Number, customer or status"/></div><span>{count(filteredInvoices.length, "invoice")}</span></div>
       <div className="receivable-invoice-list">{filteredInvoices.map(row => <article className="receivable-invoice" key={row.id}>
-        <button className="receivable-invoice-head" onClick={() => setSelectedInvoice(selectedInvoice === row.id ? "" : row.id)}><span><b>{row.invoice_number || `Draft ${row.id.slice(0, 8)}`}</b><small>{customers.find(customer => customer.id === row.customer_id)?.legal_name || row.customer_id} · Due {row.due_date}</small></span><b>{money(row.total, row.currency)}</b><span className={`status status-${(row.status || "unknown").toLowerCase().replaceAll(" ", "-")}`}>{row.status}</span></button>
+        <button className="receivable-invoice-head" aria-expanded={selectedInvoice === row.id} onClick={() => setSelectedInvoice(selectedInvoice === row.id ? "" : row.id)}><span><b>{row.invoice_number || `Draft ${row.id.slice(0, 8)}`}</b><small>{customerName(row.customer_id) || row.customer_id} · Due {day(row.due_date)}</small></span>{isOpenInvoice(row) && daysOverdue(row.due_date, today()) > 0 && <span className="status status-overdue">{count(daysOverdue(row.due_date, today()), "day")} late</span>}<b>{money(row.total, row.currency)}</b><span className={statusClass(row.status)}>{row.status}</span></button>
         {selectedInvoice === row.id && <div className="receivable-invoice-detail">
           <div className="receivable-detail-meta"><span>Outstanding <b>{money(row.outstanding, row.currency)}</b></span><span>Paid <b>{money(row.amount_paid, row.currency)}</b></span><span>Version <b>{row.version}</b></span></div>
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax</th><th>Total</th></tr></thead><tbody>{(row.lines || []).map(line => <tr key={line.id}><td>{line.description}</td><td>{line.quantity}</td><td>{money(line.unit_price, row.currency)}</td><td>{money(line.tax_amount, row.currency)}</td><td>{money(line.line_total, row.currency)}</td></tr>)}</tbody></table></div>
           {canIssue && row.status === "Draft" && <div className="receivable-issue"><label>Issue reason<input value={issueReason[row.id] || ""} onChange={e => setIssueReason(current => ({ ...current, [row.id]: e.target.value }))} placeholder="Reason for issuing this invoice"/></label><button className="btn btn-primary" disabled={busy || (issueReason[row.id] || "").trim().length < 3} onClick={() => issue(row)}><Send size={14}/>Issue invoice</button></div>}
         </div>}
-      </article>)}{!filteredInvoices.length && <div className="empty-state">No invoices match this search.</div>}</div>
+      </article>)}{!filteredInvoices.length && <div className="empty-state">{invoices.length ? "No invoices match this search." : "No invoices yet. Use New invoice to write the first one."}</div>}</div>
     </section>
-    <section className="panel list-panel"><div className="list-heading"><div><h2>Receipt register</h2><p>Recorded receipts and their applied/unapplied balances.</p></div><span>{receipts.length} receipts</span></div>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table><thead><tr><th>Received</th><th>Customer</th><th>Reference</th><th>Amount</th><th>Applied</th><th>Unapplied</th></tr></thead><tbody>{receipts.map(row => <tr key={row.id}><td>{row.received_date}</td><td>{customers.find(customer => customer.id === row.customer_id)?.legal_name || row.customer_id}</td><td>{row.reference || "—"}</td><td>{money(row.amount, row.currency)}</td><td>{money(row.applied_amount, row.currency)}</td><td>{money(row.unapplied_amount, row.currency)}</td></tr>)}</tbody></table>{!receipts.length && <div className="empty-state">No receipts recorded yet.</div>}</div>
+    <section className="panel list-panel"><div className="list-heading"><div><h2>Receipt register</h2><p>Recorded receipts and their applied/unapplied balances.</p></div><span className="subtle-count">{count(receipts.length, "receipt")}</span></div>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable data table"><table><thead><tr><th>Received</th><th>Customer</th><th>Reference</th><th>Amount</th><th>Applied</th><th>Unapplied</th></tr></thead><tbody>{receipts.map(row => <tr key={row.id}><td>{day(row.received_date)}</td><td>{customers.find(customer => customer.id === row.customer_id)?.legal_name || row.customer_id}</td><td>{row.reference || "—"}</td><td>{money(row.amount, row.currency)}</td><td>{money(row.applied_amount, row.currency)}</td><td>{money(row.unapplied_amount, row.currency)}</td></tr>)}</tbody></table>{!receipts.length && <div className="empty-state">No receipts recorded yet.</div>}</div>
     </section>
   </div>;
 }

@@ -18,13 +18,18 @@ const stamp = value => (value ? new Date(value).toLocaleString("en-IN") : "-");
 
 function Gate({ connected, allowed, name, permission, children }) {
   if (!connected) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Connect an authorized identity session</b><span>{name} data is not available in unauthenticated preview mode.</span></div></section>;
-  if (!allowed) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Access not granted</b><span>This session does not include {permission}.</span></div></section>;
+  if (!allowed) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Access not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: {permission}.</span></div></section>;
   return children;
 }
 
 function Messages({ error, notice }) {
   return <>{error && <div className="notice" role="alert">{error}</div>}{notice && <div className="admin-success" role="status"><Check size={15} />{notice}</div>}</>;
 }
+
+/** "ar_receipt_allocations" -> "receipt allocations"; "outstanding_by_currency" -> "Outstanding by currency" */
+const label = key => { const text = key.replaceAll("_", " "); return text.charAt(0).toUpperCase() + text.slice(1); };
+/** Leave out groups that hold nothing, such as a register without records. */
+const filled = value => Object.entries(value).filter(([, item]) => item === null || typeof item !== "object" || Object.keys(item).length > 0);
 
 function useLoader(fn, deps) {
   const [state, setState] = useState({ data: null, loading: false, error: "" });
@@ -91,7 +96,7 @@ export function NotificationsWorkspace({ api, claims, connected }) {
     <div className="list-heading"><div><h2>Notifications &amp; reminders</h2><p>Templates, delivery status, retries and dead letters. Messages never contain salary, bank, tax or contact details.</p></div></div>
     <div className="module-tabbar" role="tablist" aria-label="Notification views">{["Outbox", "Templates", "My preferences"].map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
     <Messages error={actionError || outbox.error || templates.error || prefs.error} notice={notice} />
-    {tab === "Outbox" && (!can("notification:outbox:read") ? <div className="admin-empty"><b>Access not granted</b><span>This session does not include notification:outbox:read.</span></div> : <>
+    {tab === "Outbox" && (!can("notification:outbox:read") ? <div className="admin-empty"><b>Access not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: notification:outbox:read.</span></div> : <>
       {status && <div className="module-status-strip" aria-label="Delivery summary"><span><b>{status.pending}</b> pending</span><span><b>{status.sent}</b> sent</span><span><b>{status.suppressed}</b> suppressed</span><span><b>{status.dead_letter}</b> dead letter</span>{status.alert && <span role="status"><b>Attention needed</b></span>}</div>}
       <div className="list-tools"><label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All</option>{["Pending", "Sent", "DeadLetter", "Suppressed"].map(s => <option key={s}>{s}</option>)}</select></label>
         {can("notification:process") && <button className="btn btn-quiet" onClick={() => run(() => api("/api/v1/notifications/process", { method: "POST" }), "Delivery run completed.")}>Process due messages</button>}</div>
@@ -107,7 +112,7 @@ export function NotificationsWorkspace({ api, claims, connected }) {
         : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Notification messages"><table className="people-table"><thead><tr><th>Created</th><th>To</th><th>Template</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Actions</th></tr></thead><tbody>
           {messages.map(m => <tr key={m.id}><td>{stamp(m.created_at)}</td><td>{m.recipient_subject}</td><td>{m.template_code}</td><td>{m.status}</td><td>{m.attempts}/{m.max_attempts}</td><td>{m.last_error || "-"}</td>
             <td>{m.status === "DeadLetter" && can("notification:process") && <button className="btn btn-quiet" aria-label={`Retry message ${m.id}`} onClick={() => run(() => api(`/api/v1/notifications/messages/${m.id}/retry`, { method: "POST" }), "Message queued for retry.")}>Retry</button>}</td></tr>)}</tbody></table></div>}</>)}
-    {tab === "Templates" && (!can("notification:template:read") ? <div className="admin-empty"><b>Access not granted</b><span>This session does not include notification:template:read.</span></div> : <>
+    {tab === "Templates" && (!can("notification:template:read") ? <div className="admin-empty"><b>Access not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: notification:template:read.</span></div> : <>
       {can("notification:template:write") && <div className="list-tools"><button className="btn btn-primary" onClick={() => setForm(BLANK.template)}>New template</button></div>}
       {form && <form className="admin-form" aria-label="New notification template" onSubmit={e => { e.preventDefault(); run(() => api("/api/v1/notifications/templates", { method: "POST", body: JSON.stringify({ code: form.code, channel: form.channel, subject_template: form.subject_template, body_template: form.body_template, allowed_variables: form.variables.split(",").map(v => v.trim()).filter(Boolean) }) }), "Template created."); }}>
         <label>Code<input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></label>
@@ -172,16 +177,15 @@ export function GovernanceWorkspace({ api, claims, connected }) {
 export function ReportsWorkspace({ api, connected, name = "Reports & dashboards", only }) {
   const { data, loading, error, reload } = useLoader(() => (connected ? api("/api/v1/reports/summary") : Promise.resolve(null)), [connected]);
   const sections = Object.entries(data?.sections || {}).filter(([key]) => !only || only.includes(key));
-  const label = key => key.replaceAll("_", " ");
   return <Gate connected={connected} allowed name={name} permission="read access to the source records"><div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>{name}</h2><p>Read-only aggregates computed from existing records you are allowed to read. Amounts are per currency and are never converted.</p></div>
       <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
     <Messages error={error} />
     {data && <small className="field-help">Generated {stamp(data.generated_at)}. {data.currency_note}</small>}
-    {loading && !data ? <div className="admin-empty" role="status">Loading report...</div> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>This session has no read permission for the underlying records.</span></div>
+    {loading && !data ? <div className="admin-empty" role="status">Loading report...</div> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>Your role does not include the records these reports are made from.</span></div>
       : <div className="settings-grid">{sections.map(([key, section]) => <section className="panel info-panel" key={key} aria-label={section.label}><div className="panel-heading"><div><h2>{section.label}</h2><p>Source: {section.sources.join(", ")}</p></div></div>
         {Object.entries(section.data).map(([metric, value]) => Array.isArray(value) ? <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value.length ? <ul>{value.map((item, i) => <li key={i}>{Object.values(item).join(" - ")}</li>)}</ul> : "none"}</b></div>
-          : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value === null || value === undefined ? "not available (not configured)" : typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${v !== null && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
+          : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value === null || value === undefined ? "not available (not configured)" : typeof value === "object" ? (filled(value).length ? filled(value).map(([k, v]) => `${k.replaceAll("_", " ")}: ${v !== null && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
   </section></div></Gate>;
 }
 
@@ -197,7 +201,7 @@ function OperationalReportCard({ api, report }) {
   return <section className="panel info-panel" aria-label={report.title}><div className="panel-heading"><div><h2>{report.title}</h2><p>{data ? `Generated ${stamp(data.generated_at)} from ${data.sources.join(", ")}` : "Read-only report"}</p></div>
     <button className="btn btn-quiet" onClick={reload} disabled={loading} aria-label={`Refresh ${report.title}`}><RefreshCw size={14} /></button></div>
     <Messages error={error} />
-    {loading && !data ? <div role="status">Loading...</div> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{metric.replaceAll("_", " ")}</span>
+    {loading && !data ? <div role="status">Loading...</div> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{label(metric)}</span>
       <b>{Array.isArray(value) ? (value.length ? value.map(v => Object.values(v).join(" ")).join(" | ") : "none") : value !== null && typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>;
 }
 
@@ -221,7 +225,7 @@ export function BackupRecoveryWorkspace({ api, claims, connected }) {
       <button className="btn btn-quiet" onClick={reload} disabled={loading || !allowed}><RefreshCw size={14} />Refresh</button></div>
     <Messages error={error} />
     {!connected ? <div className="admin-empty"><ShieldCheck /><b>Connect an authorized identity session</b><span>Backup status is not available in unauthenticated preview mode.</span></div>
-      : !allowed ? <div className="admin-empty"><b>Backup status not granted</b><span>This session does not include ops:backup:read.</span></div>
+      : !allowed ? <div className="admin-empty"><b>Backup status not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: ops:backup:read.</span></div>
       : loading && !data ? <div className="admin-empty" role="status">Loading backup status...</div>
       : data && <div className="settings-grid" aria-label="Backup status">
         <section className="panel info-panel"><div className="panel-heading"><div><h2>Latest backup</h2><p>{data.configured ? "Read from the scheduler status file" : "Not configured"}</p></div></div>

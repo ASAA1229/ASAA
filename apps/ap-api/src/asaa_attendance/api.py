@@ -255,7 +255,7 @@ def delete_holiday(holiday_id: str, db: Db, principal: Annotated[Principal, Depe
 def dump_policy(p: AttendancePolicy | None) -> dict:
     if not p:
         return {"status": "No policy configured", "overtime_threshold_minutes": None, "overtime_enabled": False,
-                "note": "BLOCKED - OWNER: overtime threshold is an owner policy value. Overtime is not computed until a policy is approved."}
+                "note": "The owner decides the overtime threshold. Overtime is not worked out until a policy is approved."}
     return {"status": p.status, "overtime_threshold_minutes": p.overtime_threshold_minutes, "updated_by": p.updated_by, "approved_by": p.approved_by,
             "overtime_enabled": p.status == "Approved" and p.overtime_threshold_minutes is not None}
 

@@ -126,14 +126,14 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
       </div>
       {error && <div className="notice">{error}</div>}
       {notice && <div className="supplier-success"><Check size={15}/>{notice}</div>}
-      <div className="list-tools"><div className="search-box"><Building2 size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search suppliers…"/></div><span>{filtered.length} suppliers</span></div>
+      <div className="list-tools"><div className="search-box"><Building2 size={16}/><input value={query} onChange={e => setQuery(e.target.value)} aria-label="Search suppliers" placeholder="Search suppliers…"/></div><span>{filtered.length} {filtered.length === 1 ? "supplier" : "suppliers"}</span></div>
       <div className="supplier-layout">
         <div className="supplier-list">
           {filtered.map(row => <button key={row.id} className={`supplier-row ${selectedId === row.id ? "selected" : ""}`} onClick={() => select(row.id)}>
             <span className="supplier-avatar"><Building2 size={17}/></span><span className="supplier-row-copy"><b>{row.legal_name}</b><small>{row.supplier_code || row.category || "Supplier record"}</small></span>
             <span className={`status status-${(row.status || "unknown").toLowerCase().replaceAll(" ", "-")}`}>{row.status}</span>
           </button>)}
-          {!filtered.length && <div className="empty-state">No suppliers match this search.</div>}
+          {!filtered.length && <div className="empty-state">{suppliers.length ? "No suppliers match this search." : "No suppliers yet. Use Add supplier to create the first one."}</div>}
         </div>
         <div className="supplier-detail">
           {editing && (creating || selected) ? <form className="supplier-form" onSubmit={save}>

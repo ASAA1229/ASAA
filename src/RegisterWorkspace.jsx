@@ -3,6 +3,7 @@ import { useCreateRequest } from "./useCreateRequest.js";
 import { Check, FilePlus2, RefreshCw, ShieldCheck } from "lucide-react";
 import { clockIn, deviceZone, instantAt, today } from "./timeZones.js";
 import ZoneSelect from "./ZoneSelect.jsx";
+import { day } from "./format.js";
 
 const STATUSES = ["Draft", "In Review", "Approved", "Retired"];
 
@@ -131,14 +132,14 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   };
 
   if (!connected) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Connect an authorized identity session</b><span>{name} data is not available in unauthenticated preview mode.</span></div></section>;
-  if (!readable.length) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Access not granted</b><span>This session does not include register:{typeKeys[0]}:read.</span></div></section>;
+  if (!readable.length) return <section className="panel list-panel"><div className="admin-empty"><ShieldCheck /><b>Access not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: register:{typeKeys[0]}:read.</span></div></section>;
 
   const action = (kind, body, message) => run(`/api/v1/registers/${active}/${selected.id}/${kind}`, "POST", { expected_version: selected.version, ...body }, message);
   const baseField = (key, label, type = "text", required = false) => <label>{label}{required ? "" : " (optional)"}<input type={type} required={required} maxLength={key === "code" ? 60 : undefined}
     value={form.base[key] ?? ""} onChange={e => setForm(f => ({ ...f, base: { ...f.base, [key]: e.target.value } }))} /></label>;
 
   return <div className="admin-workspace"><section className="panel list-panel">
-    <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} are versioned, reviewed by a second person and audited. They record governance information; they do not enforce it.</p></div>
+    <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} keep every version, and a second person approves each one. They are records only: they do not enforce anything by themselves.</p></div>
       <div className="workforce-buttons">
         <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</button>
         {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm(blankRecord(active))}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
@@ -162,10 +163,10 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     </form>}
 
     {loading && !records.length ? <div className="admin-empty" role="status">Loading records...</div> : !records.length
-      ? <div className="admin-empty"><FilePlus2 /><b>No {spec ? spec.plural.toLowerCase() : "records"} found</b><span>{statusFilter || query ? "Adjust the filters." : "Create the first record when authorized."}</span></div>
+      ? <div className="admin-empty"><FilePlus2 /><b>No {spec ? spec.plural.toLowerCase() : "records"} found</b><span>{statusFilter || query ? "Adjust the filters." : can(active, "write") ? "Use the New button above to add the first one." : "Records appear here once someone with the right role adds them."}</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Register records"><table className="people-table"><thead><tr><th>Code</th><th>Title</th><th>Rev.</th><th>Status</th><th>Owner</th><th>Review due</th><th>Actions</th></tr></thead><tbody>
         {records.map(r => <tr key={r.id} className={r.id === selectedId ? "selected" : ""}><td><b>{r.code}</b></td><td>{r.title}</td><td>{r.revision}</td>
-          <td><span className={`status status-${r.status.toLowerCase().replace(" ", "-")}`}>{r.status}</span></td><td>{r.owner_subject}</td><td>{r.review_due || "-"}</td>
+          <td><span className={`status status-${r.status.toLowerCase().replace(" ", "-")}`}>{r.status}</span></td><td>{r.owner_subject}</td><td>{r.review_due ? day(r.review_due) : "—"}</td>
           <td><button className="btn btn-quiet" aria-label={`Open ${r.code} revision ${r.revision}`} onClick={() => { setSelectedId(r.id); setForm(null); setReason(""); }}>Open</button></td></tr>)}
       </tbody></table></div>}
 
