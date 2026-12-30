@@ -8,6 +8,7 @@ import SupplierWorkspace from "./SupplierWorkspace.jsx";
 import { ExpensePolicyPanel } from "./OperationsPanels.jsx";
 import { ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { today } from "./timeZones.js";
+import { day } from "./format.js";
 import { WF_BASE } from "./workforceFinancePath.js";
 
 export { WF_BASE };
@@ -151,7 +152,7 @@ function ClaimList({ api, perms, view, filter }) {
     <div className="module-tabbar" role="group" aria-label="Status filter">
       {Object.keys(FILTERS).map(f => <A key={f} to={href(view, f)} className={filter === f ? "selected" : ""}>{f[0].toUpperCase() + f.slice(1)}</A>)}
     </div>
-    <div className="list-tools"><div className="search-box"><Receipt size={16}/><input aria-label="Search claims" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search expense claims…"/></div><span>{rows.length} claims</span></div>
+    <div className="list-tools"><div className="search-box"><Receipt size={16}/><input aria-label="Search claims" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search expense claims…"/></div><span>{rows.length} {rows.length === 1 ? "claim" : "claims"}</span></div>
     {list.loading ? <Loading text="Loading claims…"/> : list.error ? <LoadError {...list} onRetry={list.reload}/> :
       <ClaimRows rows={rows} detailBase={`${WF_BASE}/claims`} empty="No claims match this view."/>}
   </section>;
@@ -161,7 +162,7 @@ function ClaimRows({ rows, detailBase, empty }) {
   return <div className="workforce-records">{rows.map(row => <article className="workforce-record" key={row.id}>
     <div className="workforce-record-main">
       <span className="workforce-record-icon"><Receipt size={18}/></span>
-      <span className="workforce-record-copy"><b><A to={`${detailBase}/${row.id}`}>{row.description}</A></b><small>{row.category_code} · {row.expense_date} · {money(row.amount, row.currency)}</small><small>{row.employee_subject}</small></span>
+      <span className="workforce-record-copy"><b><A to={`${detailBase}/${row.id}`}>{row.description}</A></b><small>{row.category_code} · {day(row.expense_date)} · {money(row.amount, row.currency)}</small><small>{row.employee_subject}</small></span>
       <span className={statusClass(row.status)}>{row.status}</span>
     </div>
   </article>)}{!rows.length && <div className="empty-state">{empty}</div>}</div>;
