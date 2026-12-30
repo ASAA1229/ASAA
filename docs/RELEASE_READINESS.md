@@ -6,7 +6,7 @@
 
 ## Update — 2026-12-30
 
-**Not a full GO:** signed-in workflows and business acceptance are open. Version `072e60ad` was promoted to `main` on 2026-12-30 with owner approval. It is live. Automated tests: 1,225 passed, 0 failed, 31 skipped. What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-30). Where the gate table below differs, this update is newer.
+**Not a full GO:** signed-in workflows and business acceptance are open. Version `cdc12b03` was promoted to `main` on 2026-12-30 with owner approval. It is live. Automated tests in CI: 1,369 passed, 0 failed, 63 skipped (API, web and browser). Automatic invitations and company e-mail are switched off. What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-30). Where the gate table below differs, this update is newer.
 
 | Gate | State | Evidence |
 |---|---|---|
