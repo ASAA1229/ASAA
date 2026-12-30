@@ -11,7 +11,7 @@ const post = (api, path, body, method = "POST") => api(path, { method, body: bod
 function Field({ label, children }) { return <label className="field"><span>{label}</span>{children}</label>; }
 
 function Table({ columns, rows, empty, actions }) {
-  if (!rows.length) return <div className="admin-empty"><b>{empty}</b><span>Nothing to show for this session yet.</span></div>;
+  if (!rows.length) return <div className="admin-empty"><b>{empty}</b><span>They appear here once they are added.</span></div>;
   return <div className="table-wrap"><table><thead><tr>{columns.map(([h]) => <th key={h}>{h}</th>)}{actions && <th>Actions</th>}</tr></thead>
     <tbody>{rows.map(row => <tr key={row.id || row.key}>{columns.map(([h, get]) => <td key={h}>{cell(get(row))}</td>)}{actions && <td>{actions(row)}</td>}</tr>)}</tbody></table></div>;
 }

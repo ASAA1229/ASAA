@@ -22,17 +22,21 @@ import MeetingPlanner from "./MeetingPlanner.jsx";
 import AccessWorkspace from "./AccessWorkspace.jsx";
 import { MyTeamWorkspace, MyWorkWorkspace } from "./MyWorkspaces.jsx";
 import { canOpen, has, workspaceLabel } from "./pageAccess.js";
+import { count } from "./format.js";
+import { LIST_LIMIT, decides, decisionRequests, receivableAges, total, waitingItems } from "./overviewData.js";
+import { goToSection, usePageOutline } from "./usePageOutline.js";
+import { today } from "./timeZones.js";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Bell, BriefcaseBusiness, Building2, CalendarDays,
-  Check, ChevronDown, CircleHelp, Clock3, Command, CreditCard, FileCheck2, FileText,
+  Check, CircleHelp, Clock3, Command, CreditCard, FileCheck2, FileText,
   Gauge, LayoutDashboard, Menu, Plus, Search, Settings2, ShieldCheck, Users, Wallet,
-  X, RefreshCw, LogOut, Smartphone, Monitor, Laptop, Receipt, ChartNoAxesCombined,
+  X, RefreshCw, LogOut, ListTree, Smartphone, Monitor, Laptop, Receipt, ChartNoAxesCombined,
   Landmark, ClipboardList, CircleDollarSign, UserRound
 } from "lucide-react";
 
-const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [] };
+const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [], leaveReviews: [], teamLeave: [], teamTimesheets: [], teamExpenses: [], loginRequests: [] };
 const API_DEFAULT = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8001";
 const MODULE_ICONS = {
   "Overview": LayoutDashboard, "Organization & entities": Building2, "Departments & teams": Users,
@@ -66,7 +70,6 @@ const NAV = MODULE_GROUPS.map(group => ({ group: group.group, items: group.items
 const MODULE_INFO = Object.fromEntries(MODULE_GROUPS.flatMap(group => group.items.map(item => [item.name, { ...item, group: group.group }])));
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
-const dateLabel = value => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 const greeting = (hour = new Date().getHours()) => hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 const initialsOf = text => {
   const parts = String(text || "").replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
@@ -76,6 +79,7 @@ const decodeClaims = token => {
   try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
 };
 
+const MODAL_TITLES = { connection: "API connection", expense: "New expense claim", customer: "Add customer", supplier: "Add supplier", help: "Help", waiting: "Waiting for you", outline: "On this page" };
 const sectionForPath = path => (path === WF_BASE || path.startsWith(`${WF_BASE}/`) ? "Expenses" : null);
 
 function App() {
@@ -165,16 +169,16 @@ function App() {
     if (!token) return;
     setLoading(true); setError("");
     const permittedJobs = [
-      ["suppliers", "/api/v1/ap/suppliers", "supplier:read"],
-      ["customers", "/api/v1/ar/customers", "ar:customer:read"],
-      ["invoices", "/api/v1/ar/invoices", "ar:invoice:read"],
-      ["receipts", "/api/v1/ar/receipts", "ar:receipt:read"],
-      ["timesheets", "/api/v1/workforce-finance/timesheets", "tms:timesheet:read"],
-      ["expenses", "/api/v1/workforce-finance/expenses", "expense:claim:read"],
-      ["purchaseRequests", "/api/v1/ap/purchase-requests", "procurement:request:read"]
+      ["suppliers", "/api/v1/ap/suppliers", "supplier:read", "Suppliers"],
+      ["customers", "/api/v1/ar/customers", "ar:customer:read", "Customers"],
+      ["invoices", "/api/v1/ar/invoices", "ar:invoice:read", "Invoices"],
+      ["receipts", "/api/v1/ar/receipts", "ar:receipt:read", "Receipts"],
+      ["timesheets", "/api/v1/workforce-finance/timesheets", "tms:timesheet:read", "Timesheets"],
+      ["expenses", "/api/v1/workforce-finance/expenses", "expense:claim:read", "Expenses"],
+      ["purchaseRequests", "/api/v1/ap/purchase-requests", "procurement:request:read", "Purchase requests"]
     ];
     const granted = new Set(Array.isArray(claims.permissions) ? claims.permissions : []);
-    const jobs = permittedJobs.filter(([, , permission]) => granted.has(permission)).map(([key, path]) => [key, path]);
+    const jobs = [...permittedJobs.filter(([, , permission]) => granted.has(permission)).map(([key, path, , label]) => [key, `${path}?limit=${LIST_LIMIT}`, label]), ...decisionRequests(claims)];
     let unauthorized = false;
     setUnreachable(false);
     // Confirm the token is actually accepted by the API before reporting a connected session.
@@ -184,14 +188,14 @@ function App() {
       else if (isWakeFailure(e)) { setConnected(false); setUnreachable(true); setLoading(false); setError(e.message); return; }
     }
     if (unauthorized) { setLoading(false); setError("The access token was not accepted by the API."); return; }
-    const results = await Promise.all(jobs.map(async ([key, path]) => {
+    const results = await Promise.all(jobs.map(async ([key, path, label]) => {
       try { return [key, await api(path)]; }
-      catch (e) { if (e.status === 401) unauthorized = true; return [key, [], e.message]; }
+      catch (e) { if (e.status === 401) unauthorized = true; return [key, [], `${label}: ${e.message}`]; }
     }));
     // A 401 already cleared the session in api(); do not report a connected state for an expired token.
     if (unauthorized) { setLoading(false); return; }
     const next = Object.fromEntries(results.map(([key, value]) => [key, Array.isArray(value) ? value : []]));
-    const failures = results.filter(([, , message]) => message).map(([key, , message]) => `${key}: ${message}`);
+    const failures = results.filter(([, , message]) => message).map(([, , message]) => message);
     // Only permitted areas are fetched; keep every collection defined so partially-permitted sessions render.
     setData({ ...EMPTY_DATA, ...next }); setConnected(true);
     if (jobs.length > 0 && failures.length === jobs.length) setError("The API could not be reached or this account has no read permissions. Check the API URL and access permissions.");
@@ -223,16 +227,26 @@ function App() {
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(""), 2800); return () => clearTimeout(id); }, [toast]);
 
   const stats = useMemo(() => {
-    const outstanding = data.invoices.reduce((sum, row) => sum + Number(row.outstanding || 0), 0);
-    const payables = data.suppliers.filter(x => x.status === "Pending Verification").length;
-    const submittedTime = data.timesheets.filter(x => x.status === "Submitted").length;
     const pendingExpenses = data.expenses.filter(x => ["Submitted", "Approved"].includes(x.status)).length;
-    return { outstanding, payables, submittedTime, pendingExpenses };
-  }, [data]);
+    return { pendingExpenses, waiting: waitingItems(data, claims, me?.subject || claims.sub) };
+  }, [data, claims, me]);
+  const outline = usePageOutline("main-content");
+  const { decisions, mine } = stats.waiting;
+  const waitingCount = token ? (decides(claims) ? decisions.length : mine.length) : 0;
+  const menuButton = useRef(null);
+  useEffect(() => {
+    if (!mobileNav) return undefined;
+    const opener = menuButton.current;
+    document.querySelector(".sidebar-close")?.focus();
+    const close = e => { if (e.key === "Escape") { setMobileNav(false); opener?.focus(); } };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [mobileNav]);
 
   // The choice made in "Create new". It ends when the page is left, so returning later does not reopen the form.
   // Signed in, the menu holds only the pages of the person's role. The preview shows the whole platform.
   const menu = useMemo(() => (token ? NAV.map(group => ({ ...group, items: group.items.filter(([name]) => canOpen(name, claims)) })).filter(group => group.items.length) : NAV), [token, claims]);
+  const shownMenu = useMemo(() => menu.map(group => ({ ...group, items: group.items.filter(([name]) => name.toLowerCase().includes(navSearch.trim().toLowerCase())) })).filter(group => group.items.length), [menu, navSearch]);
   const [createIn, setCreateIn] = useState({ section: "", key: "", request: 0 });
   const createRequest = useMemo(() => (createIn.section === section ? createIn : { key: "", request: 0 }), [createIn, section]);
   useEffect(() => setCreateIn(current => (current.section === section ? current : { ...current, section: "" })), [section]);
@@ -262,29 +276,31 @@ function App() {
 
   return <CreateRequestContext.Provider value={createRequest}><div className="app-shell">
     <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to main content</a>
+    {mobileNav && <div className="nav-backdrop" onClick={() => setMobileNav(false)}/>}
     <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="brand"><div className="brand-mark">A</div><div><strong>ASAA</strong><span>OPERATING PLATFORM</span></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
-      <div className="workspace-switch"><div className="workspace-avatar">A</div><div><b>ASAA Workspace</b><small>{token ? workspaceLabel(claims) : "Founder workspace"}</small></div><ChevronDown size={15}/></div>
+      <div className="workspace-switch"><div className="workspace-avatar">A</div><div><b>ASAA Workspace</b><small>{token ? workspaceLabel(claims) : "Not signed in"}</small></div></div>
       <div className="sidebar-search"><Search size={15}/><input value={navSearch} onChange={e=>setNavSearch(e.target.value)} aria-label="Find a module" placeholder="Find a module…"/>{navSearch && <button onClick={()=>setNavSearch("")} aria-label="Clear module search"><X size={13}/></button>}</div>
       <nav>
-        {menu.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.filter(([name])=>name.toLowerCase().includes(navSearch.toLowerCase())).map(([name, Icon]) => <button key={name} className={`nav-item ${section === name ? "active" : ""}`} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i>{stats.pendingExpenses}</i>}</button>)}</div>)}
+        {shownMenu.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.map(([name, Icon]) => <button key={name} aria-current={section === name ? "page" : undefined} className={`nav-item ${section === name ? "active" : ""}`} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i title="Expense claims in progress">{stats.pendingExpenses}</i>}</button>)}</div>)}
+        {!shownMenu.length && <p className="nav-empty" role="status">No page is called “{navSearch}”.{token && " Pages outside your role are not listed."}</p>}
       </nav>
-      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Secure workspace<br/><small>Access controlled by permissions</small></span></div><button className="nav-item" onClick={() => setModal("connection")}><Settings2 size={17}/>Connection settings</button></div>
-      <div className="sidebar-user"><div className="user-avatar">{token ? initialsOf(displayName) : "PV"}</div><div><b>{token ? (displayName || "Signed in") : "Preview visitor"}</b><small>{token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "Signed-in account") : "Unauthenticated UI preview"}</small></div><button className="icon-btn" title="Sign out" onClick={() => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); }}><LogOut size={16}/></button></div>
+      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Secure workspace</span></div><button className="nav-item" onClick={() => setModal("connection")}><Settings2 size={17}/>Connection settings</button></div>
+      <div className="sidebar-user"><div className="user-avatar">{token ? initialsOf(displayName) : "PV"}</div><div><b>{token ? (displayName || "Signed in") : "Preview visitor"}</b><small>{token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "Signed-in account") : "Unauthenticated UI preview"}</small></div><button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={() => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); }}><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
       <header className="topbar">
-        <button className="icon-btn mobile-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={20}/></button>
+        <button ref={menuButton} className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button>
         <div className="crumb"><span>ASAA</span><b>/</b><strong>{section}</strong></div>
-        <div className="top-actions"><div className="system-status"><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</div><button className="icon-btn" title="Help"><CircleHelp size={18}/></button><button className="icon-btn notification-btn" title="Notifications"><Bell size={18}/><i/></button><div className="top-avatar" title={token ? displayName : "Preview visitor"}>{token ? initialsOf(displayName) : "PV"}</div></div>
+        <div className="top-actions"><div className="system-status"><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</div><button className="icon-btn" title="Help" aria-label="Help with this page" onClick={() => setModal("help")}><CircleHelp size={20}/></button><button className="icon-btn notification-btn" title="Waiting for you" aria-label={waitingCount ? `Waiting for you: ${waitingCount}` : "Waiting for you: nothing"} onClick={() => setModal("waiting")}><Bell size={20}/>{waitingCount > 0 && <i aria-hidden="true">{waitingCount > 99 ? "99+" : waitingCount}</i>}</button><div className="top-avatar" title={token ? displayName : "Preview visitor"}>{token ? initialsOf(displayName) : "PV"}</div></div>
       </header>
 
       <div className="content" id="main-content" tabIndex={-1}>
         {!token && !previewMode ? <ConnectScreen apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} error={error} ssoError={ssoError} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} onExplore={() => setPreviewMode(true)}/> :
         <>
           {!token && <div className="preview-banner"><ShieldCheck size={16}/><span><b>UI preview mode</b> — live company records are hidden until you connect an authorized API session.</span><button className="btn btn-quiet" onClick={() => setModal("connection")}>Connect live data</button></div>}
-          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()} · {token && !has(claims, "ar:invoice:read") ? "YOUR WORKSPACE" : "EXECUTIVE OVERVIEW"}</div><h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1><p>{section === "Overview" ? (token && !has(claims, "ar:invoice:read") ? "Your work at a glance." : "Your company, operations and financial position at a glance.") : sectionDescription(section)}</p></div><div className="welcome-actions">{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button>{sections.length > 0 && <button className="btn btn-primary" onClick={openCreate}><Plus size={16}/> Create new</button>}</>}</div></div>
+          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()}{section === "Overview" && ` · ${token ? workspaceLabel(claims).toUpperCase() : "PREVIEW"}`}</div><h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1><p>{section === "Overview" ? (token && !has(claims, "ar:invoice:read") ? "Your work at a glance." : "Your company, operations and financial position at a glance.") : sectionDescription(section)}</p></div><div className="welcome-actions">{outline.length > 3 && (token ? canOpen(section, claims) && section !== "Overview" : false) && <button className="btn btn-quiet" onClick={() => setModal("outline")}><ListTree size={15}/> On this page</button>}{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button>{sections.length > 0 && <button className="btn btn-primary" onClick={openCreate}><Plus size={16}/> Create new</button>}</>}</div></div>
           {waking > 0 && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> Free hosting pauses when idle, so the first load can take up to a minute. Check {waking}.</span></div>}
           {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={() => { resetApiWake(apiBase); refresh(); }} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
           {token && !canOpen(section, claims) ? <section className="panel list-panel"><div className="admin-empty"><ShieldCheck/><b>This page is not part of your role</b><span>Ask the owner or HR if you need it for your work.</span><button className="btn btn-quiet" onClick={() => setSection("Overview")}>Go to Overview</button></div></section> : <>
@@ -305,8 +321,8 @@ function App() {
           {["People directory","Employment lifecycle","Onboarding","Offboarding","Leave management","Employee assets"].includes(section) && <PeopleWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Budgets & forecasting" && <ReportsWorkspace name="Budget versus actuals" only={["budget_variance"]} api={api} connected={!!token}/>}
           {section === "My work" && (token ? <MyWorkWorkspace api={api} claims={claims} setSection={setSection}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
-          {section === "My team" && (token ? <MyTeamWorkspace api={api} claims={claims}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
-          {section === "Logins & roles" && (token ? <AccessWorkspace api={api} claims={claims}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
+          {section === "My team" && (token ? <MyTeamWorkspace api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
+          {section === "Logins & roles" && (token ? <AccessWorkspace api={api} claims={claims} onChanged={refresh}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "Leave management" && <LeavePolicyPanel api={api} claims={claims} connected={!!token}/>}
           {section === "Compensation & payroll" && <PayrollWorkspace api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
                     {["Organization & entities","Departments & teams","Master data","Identity & access","Access reviews"].includes(section) && <AdministrationWorkspace name={section} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
@@ -332,8 +348,11 @@ function App() {
       </div>
     </main>
 
-    {modal && <Modal title={modal === "connection" ? "API connection" : modal === "expense" ? "New expense claim" : modal === "customer" ? "Add customer" : modal === "supplier" ? "Add supplier" : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
+    {modal && <Modal title={MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
+       modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
+       modal === "waiting" ? <WaitingList signedIn={!!token} decisions={decisions} mine={mine} reviewer={decides(claims)} onOpen={page => { setModal(""); setSection(page); }}/> :
+       modal === "outline" ? <div className="outline-list">{outline.map((title, index) => <button key={`${title}-${index}`} onClick={() => { setModal(""); setTimeout(() => goToSection("main-content", index)); }}>{title}</button>)}</div> :
        modal === "quick" ? sections.map(({ title, options }) => <section className="quick-section" key={title} aria-label={title || section}>{title && <h3>{title}</h3>}<div className="quick-grid">{options.map(option => {
          const Icon = MODULE_ICONS[option.on[0]] || Plus;
          return <button className="quick-option" key={option.key} onClick={() => startCreate(option)}><Icon size={20}/><b>{option.label}</b><span>{option.hint}</span></button>;
@@ -349,10 +368,14 @@ function ConnectScreen({ apiBase, setApiBase, tokenInput, setTokenInput, connect
 }
 
 function Overview({ claims, data, stats, loading, setSection, setModal }) {
-  const pending = [...data.timesheets.filter(x => x.status === "Submitted").map(x => ({ title: "Timesheet awaiting review", sub: `${x.employee_reference || x.employee_subject} · ${x.total_hours} hours`, date: x.period_start, type: "TMS" })), ...data.expenses.filter(x => x.status === "Submitted").map(x => ({ title: x.description, sub: `${money(x.amount, x.currency)} · Expense claim`, date: x.expense_date, type: "Expense" }))].slice(0, 5);
+  const { decisions, mine } = stats.waiting;
+  const reviewer = decides(claims);
+  const pending = reviewer ? decisions : mine;
   const can = permission => has(claims, permission);
   const finance = can("ar:invoice:read");
-  const reviews = ["tms:timesheet:read:all", "tms:timesheet:review", "expense:claim:read:all", "expense:claim:review"].some(can); // otherwise the lists hold only the person's own records
+  const ages = receivableAges(data.invoices, today());
+  const [main, ...otherCurrencies] = ages;
+  const partial = data.invoices.length >= LIST_LIMIT;
   const actions = [["Add customer", Users, "customer", can("ar:customer:write")], ["Add supplier", Building2, "supplier", can("supplier:write")], ["Submit expense", Receipt, "expense", can("expense:claim:write")],
     ["View timesheets", Clock3, "Timesheets", canOpen("Timesheets", claims)], ["Request leave", CalendarDays, "My work", can("hr:leave:self")], ["Review my team", Users, "My team", canOpen("My team", claims)],
     ["Add employee", UserRound, "People directory", can("hr:employee:write")], ["Give a login", ShieldCheck, "Logins & roles", can("identity:access:request")]].filter(action => action[3]);
@@ -360,13 +383,34 @@ function Overview({ claims, data, stats, loading, setSection, setModal }) {
     ["Recruitment", "Vacancies and hiring", BriefcaseBusiness], ["My team", "Your direct reports and their requests", Users], ["My work", "Your details and leave", UserRound], ["Attendance & shifts", "Clock in and out", Clock3],
     ["Timesheets", "Work logs, hours and approvals", Clock3], ["Expenses", "Claims, review and reimbursement", Receipt]].filter(([page]) => canOpen(page, claims)).slice(0, 6);
   return <><div className="metric-grid">
-    {finance && <Metric label="Receivables outstanding" value={money(stats.outstanding)} note="From current AR invoices" icon={ArrowDownLeft} tone="gold"/>}
-    {can("ar:customer:read") && <Metric label="Customers" value={data.customers.length} note="Registered customer records" icon={Users}/>}
-    {can("supplier:read") && <Metric label="Suppliers" value={data.suppliers.length} note="Supplier directory" icon={Building2}/>}
-    <Metric label={reviews ? "Awaiting review" : "My requests waiting"} value={stats.submittedTime + data.expenses.filter(x => x.status === "Submitted").length} note="Timesheets and expenses" icon={FileCheck2} tone="blue"/>
-  </div><div className="dashboard-grid">{finance && <section className="panel cash-panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Live figures from connected finance records</p></div><button className="text-link" onClick={() => setSection("AR · Receivables")}>View receivables <ArrowUpRight size={14}/></button></div><div className="cash-total">{money(stats.outstanding)}<span>Outstanding receivables</span></div><div className="mini-bars">{[38,55,44,70,58,84,65,92,73,100,78,88].map((h,i)=><div key={i} style={{height:`${h}%`}}/>)}</div><div className="chart-legend"><span><i/> Receivables trend visual (illustrative)</span><small>Not a time-series report</small></div></section>}<section className="panel action-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks across your workspace</p></div><Command size={17}/></div><div className="action-grid">{actions.map(([label,Icon,action])=><button key={label} onClick={() => MODULE_INFO[action] ? setSection(action) : setModal(action)}><span><Icon size={18}/></span><b>{label}</b><ArrowUpRight size={14}/></button>)}</div></section><section className="panel approvals-panel"><div className="panel-heading"><div><h2>Needs your attention</h2><p>{reviews ? "Items currently submitted for review" : "Your timesheets and expenses that wait for a decision"}</p></div><span className="count-pill">{pending.length}</span></div>{pending.length ? <div className="attention-list">{pending.map((item,i)=><div className="attention-item" key={i}><div className="attention-icon"><FileText size={17}/></div><div className="attention-copy"><b>{item.title}</b><small>{item.sub}</small></div><div className="attention-meta"><span>{item.type}</span><small>{dateLabel(item.date)}</small></div></div>)}</div> : <Empty text={loading ? "Loading your approvals…" : "No submitted items are waiting for review."}/>}</section><section className="panel module-panel"><div className="panel-heading"><div><h2>Your operating modules</h2><p>Access the capabilities enabled for your account</p></div></div><div className="module-list">{modules.map(([title,sub,Icon])=><button key={title} onClick={() => setSection(title)}><span className="module-icon"><Icon size={18}/></span><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15}/></button>)}</div></section></div></>;
+    {finance && <Metric label="Receivables outstanding" value={money(main?.total, main?.currency)} note={main?.late ? `${money(main.late, main.currency)} is past its due date` : "Issued invoices not paid yet"} icon={ArrowDownLeft} tone="gold" onClick={() => setSection("AR · Receivables")}/>}
+    {can("ar:customer:read") && <Metric label="Customers" value={total(data.customers)} note="Customer records" icon={Users} onClick={() => setSection("AR · Receivables")}/>}
+    {can("supplier:read") && <Metric label="Suppliers" value={total(data.suppliers)} note="Supplier directory" icon={Building2} onClick={() => setSection("AP · Payables")}/>}
+    <Metric label={reviewer ? "Waiting for your decision" : "My requests waiting"} value={pending.length} note={reviewer ? "Requests from other people" : "Timesheets, expenses and purchases"} icon={FileCheck2} tone="blue" onClick={() => setModal("waiting")}/>
+  </div><div className="dashboard-grid">{finance && <section className="panel cash-panel"><div className="panel-heading"><div><h2>Unpaid customer invoices</h2><p>How late they are today. Drafts are left out.</p></div><button className="text-link" onClick={() => setSection("AR · Receivables")}>View receivables <ArrowUpRight size={14}/></button></div>{main ? <><div className="cash-total">{money(main.total, main.currency)}<span>{count(main.invoices, "invoice")} not fully paid</span></div><ul className="age-bars">{main.ages.map((age, i) => <li key={age.label}><span>{age.label}</span><div aria-hidden="true"><i className={i ? "late" : ""} style={{ width: `${(age.amount / main.total) * 100}%` }}/></div><b>{money(age.amount, main.currency)}</b></li>)}</ul>{otherCurrencies.length > 0 && <small className="field-help">In other currencies: {otherCurrencies.map(entry => money(entry.total, entry.currency)).join(", ")}. Amounts are not converted.</small>}{partial && <small className="field-help">Covers the newest {LIST_LIMIT} invoices only. The ageing report under Receivables covers all of them.</small>}</> : <Empty text={loading ? "Loading invoices…" : "No unpaid invoices. Issued invoices that customers still have to pay appear here."}/>}</section>}<section className="panel action-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks across your workspace</p></div></div><div className="action-grid">{actions.map(([label,Icon,action])=><button key={label} onClick={() => MODULE_INFO[action] ? setSection(action) : setModal(action)}><span><Icon size={18}/></span><b>{label}</b><ArrowUpRight size={14}/></button>)}</div></section><section className="panel approvals-panel"><div className="panel-heading"><div><h2>Needs your attention</h2><p>{reviewer ? "Requests that wait for your decision" : "Your requests that wait for a decision"}</p></div><span className="count-pill">{pending.length}</span></div>{pending.length ? <><WaitingRows items={pending.slice(0, 5)} onOpen={setSection}/>{pending.length > 5 && <button className="text-link" onClick={() => setModal("waiting")}>Show all {pending.length}</button>}</> : <Empty text={loading ? "Loading…" : reviewer ? "Nothing waits for your decision." : "None of your requests is waiting."}/>}</section><section className="panel module-panel"><div className="panel-heading"><div><h2>Your pages</h2><p>The pages you are likely to use most</p></div></div><div className="module-list">{modules.map(([title,sub,Icon])=><button key={title} onClick={() => setSection(title)}><span className="module-icon"><Icon size={18}/></span><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15}/></button>)}</div></section></div></>;
 }
 
+
+function WaitingRows({ items, onOpen }) {
+  return <div className="attention-list">{items.map(item => <button className="attention-item" key={item.id} onClick={() => onOpen(item.page)}><span className="attention-icon"><FileText size={17}/></span><span className="attention-copy"><b>{item.title}</b><small>{item.sub}</small></span><span className="attention-meta">{item.type}</span><ArrowUpRight size={15}/></button>)}</div>;
+}
+
+function WaitingList({ signedIn, decisions, mine, reviewer, onOpen }) {
+  if (!signedIn) return <Empty text="Sign in to see what waits for you."/>;
+  const groups = [reviewer && ["For your decision", decisions, "Nothing waits for your decision."], ["Your own requests", mine, "None of your requests is waiting for someone else."]].filter(Boolean);
+  return groups.map(([title, items, none]) => <section className="quick-section" key={title} aria-label={title}><h3>{title}{items.length > 0 && ` (${items.length})`}</h3>{items.length ? <WaitingRows items={items} onOpen={onOpen}/> : <p className="help-text">{none}</p>}</section>);
+}
+
+function PageHelp({ section, signedIn, sections, onCreate }) {
+  const here = signedIn && section !== "Overview" ? sections.flatMap(group => group.options).filter(option => option.on.includes(section)) : [];
+  return <div className="page-help"><h3>{section}</h3><p className="help-text">{sectionDescription(section)}</p>
+    {here.length > 0 && <><h3>You can add here</h3><div className="outline-list">{here.map(option => <button key={option.key} onClick={() => onCreate(option)}><b>{option.label}</b><small>{option.hint}</small></button>)}</div></>}
+    <h3>Good to know</h3><ul className="help-text">
+      <li>Find a page by typing part of its name in the box above the menu.</li>
+      <li>The bell lists the requests that wait for you.</li>
+      <li>You cannot approve your own request; another person has to do it.</li>
+      <li>What you see depends on your role. If a page or button is missing, ask the owner or HR.</li></ul></div>;
+}
 
 function PreviewOverview({ setSection }) {
   const groups = MODULE_GROUPS.filter(group => group.group !== "Workspace");
@@ -401,7 +445,7 @@ function ModuleWorkspace({ name, connected, setSection, claims }) {
   </div>;
 }
 
-function Metric({label,value,note,icon:Icon,tone=""}) { return <div className="metric-card"><div className="metric-top"><span>{label}</span><i className={tone}><Icon size={17}/></i></div><strong>{value}</strong><small>{note}</small></div>; }
+function Metric({label,value,note,icon:Icon,tone="",onClick}) { return <button className="metric-card" onClick={onClick}><span className="metric-top"><span>{label}</span><i className={tone}><Icon size={17}/></i></span><strong>{value}</strong><small>{note}</small></button>; }
 
 
 
@@ -411,7 +455,7 @@ function Empty({text}) { return <div className="empty-state"><div><FileText size
 function SettingsPanel({apiBase,organizationId,account,openConnection}) { return <div className="settings-grid"><section className="panel info-panel"><div className="panel-heading"><div><h2>Workspace connection</h2><p>API endpoint and session controls</p></div><Settings2 size={18}/></div><div className="data-line"><span>API endpoint</span><b>{apiBase}</b></div><div className="data-line"><span>Signed-in account</span><b>{account||"—"}</b></div><div className="data-line"><span>Organization</span><b>{organizationId||"—"}</b></div><button className="btn btn-quiet" onClick={openConnection}>Manage connection</button></section><section className="panel info-panel"><div className="panel-heading"><div><h2>Install on your devices</h2><p>One responsive app across your screens</p></div><Smartphone size={18}/></div><div className="device-row"><Monitor/> Desktop / laptop <span>Browser or installable PWA</span></div><div className="device-row"><Smartphone/> Mobile <span>Add to Home Screen</span></div><div className="device-row"><Laptop/> Tablet <span>Responsive layout</span></div><small className="field-help">The app shell can be cached for offline launch. Financial records and API data are never cached by the service worker.</small></section></div>; }
 
 function RecordForm({kind,onCancel,onSave}) {
-  const [form,setForm]=useState({}); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+  const [form,setForm]=useState(kind==="expense"?{expense_date:today(),currency:"INR"}:{}); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
   const fields=kind==="expense"?[["description","Description","text"],["category_code","Category code","text"],["merchant","Merchant","text"],["expense_date","Expense date","date"],["amount","Amount","number"],["currency","Currency (e.g. INR)","text"],["receipt_reference","Receipt reference (optional)","text"],["project_reference","Project reference (optional)","text"]]:kind==="customer"?[["legal_name","Customer legal name","text"],["trading_name","Trading name (optional)","text"],["email","Email (optional)","email"],["phone","Phone (optional)","text"]]:[["legal_name","Supplier legal name","text"],["trading_name","Trading name (optional)","text"],["email","Email (optional)","email"],["phone","Phone (optional)","text"],["category","Category (optional)","text"]];
   const submit=async e=>{e.preventDefault();setBusy(true);setError("");try{const payload={...form};if(kind==="expense"){payload.amount=Number(payload.amount);payload.currency=(payload.currency||"INR").toUpperCase();}await onSave(kind,payload);}catch(e){setError(e.message||"Could not save this record.");}finally{setBusy(false);}};
   return <form className="record-form" onSubmit={submit}>{fields.map(([key,label,type])=><label key={key}>{label}<input required={!label.includes("optional")} type={type} value={form[key]||""} onChange={e=>setForm({...form,[key]:e.target.value})}/></label>)}{error&&<div className="form-error">{error}</div>}<div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={onCancel}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy?"Saving…":"Save record"}</button></div></form>;

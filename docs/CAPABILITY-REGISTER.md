@@ -133,7 +133,7 @@
 | ASAA-BI-03 | Analytics: trends, review cycle times, working capital | SAP Analytics Cloud | `asaa_reports/analytics.py`, `tests/test_data_scopes.py` | Implemented | - | P2 | - |
 | ASAA-BI-04 | Forecasting models | SAP Analytics Cloud | `scenario` register only | Missing | Statistical or driver models | P2 | FIN-15 |
 | ASAA-BI-05 | Self-service report builder and export | Power BI, Zoho Analytics | none | Missing | Ad-hoc queries, CSV/XLSX export | P2 | - |
-| ASAA-BI-06 | Executive dashboard | All suites | Overview workspace | Partial | GL-based KPIs | P2 | FIN-05 |
+| ASAA-BI-06 | Executive dashboard | All suites | Overview workspace; unpaid customer invoices by age and requests waiting for a decision (`src/overviewData.js`, not released) | Partial | GL-based KPIs | P2 | FIN-05 |
 | ASAA-PLAT-01 | Authentication: OIDC/JWT verification, MFA claim enforcement | Okta/Entra | `asaa_ap/security.py`, `src/identity/`, `tests/test_security.py`, `tests/test_oidc_mfa_fake_provider.py` | Implemented | Tested against fakes and a local Keycloak only | P0 | - |
 | ASAA-PLAT-02 | RBAC roles, assignments and data scopes | ServiceNow ACLs | `asaa_governance/authorization.py`, `scope.py`, `tests/test_authorization.py`, `tests/test_data_scopes.py` | Implemented | - | P0 | - |
 | ASAA-PLAT-03 | Identity sync (Keycloak, SCIM) and login requests with Auth0 invitations | Workday-to-IdP provisioning | `asaa_identity/`, `tests/test_identity_sync.py`, `tests/test_scim_provider.py`, `tests/test_access_requests.py` | Needs Verification | Verified against fakes only; live IdP acceptance open | P1 | owner IdP |
@@ -149,7 +149,7 @@
 | ASAA-PLAT-13 | Hosted deployment (Render API, Vercel portal) | - | `render.yaml`, `vercel.json` | Needs Verification | No live API service evidenced (EPIC_STATUS 2026-12-19) | P1 | owner hosting |
 | ASAA-PLAT-14 | Jenkins pipeline (port 8443) | - | `Jenkinsfile`, `Jenkinsfile.stack` | Needs Verification | Local Jenkins is down; no run evidenced | P2 | Jenkins host |
 | ASAA-PLAT-15 | Global search | ServiceNow, Salesforce | none | Missing | Cross-module search index | P2 | - |
-| ASAA-PLAT-16 | Responsive and accessible portal | - | `tests/e2e/responsive.spec.js`, axe checks in `tests/ui/*` | Needs Verification | E2E not run in this measurement | P2 | - |
+| ASAA-PLAT-16 | Responsive and accessible portal | - | `tests/e2e/responsive.spec.js`, `tests/e2e/polish.spec.js`, axe checks in `tests/ui/*` | Needs Verification | E2E not run in this measurement | P2 | - |
 
 ## Summary
 
