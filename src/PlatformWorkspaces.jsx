@@ -328,9 +328,9 @@ export function IntegrationEventsPanel({ api, claims, connected }) {
     <p>Events received from connected projects (read-only). Payloads are never shown here.</p></div>
     <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
     <Messages error={error} />
-    <div className="list-tools"><label>Source<input value={filters.source} onChange={set("source")} placeholder="templates-api" /></label>
-      <label>Type<input value={filters.type} onChange={set("type")} placeholder="templates.generation.completed" /></label>
-      <label>Project<select value={filters.project} onChange={set("project")}><option value="">Any</option><option>ASAA</option><option>JARVIS</option><option>TEMPLATES</option><option>CONFIGURATION</option><option>CLOUD</option></select></label>
+    <div className="list-tools"><label>Source<input value={filters.source} onChange={set("source")} placeholder="jarvis" /></label>
+      <label>Type<input value={filters.type} onChange={set("type")} placeholder="jarvis.task.completed" /></label>
+      <label>Project<select value={filters.project} onChange={set("project")}><option value="">Any</option><option>ASAA</option><option>JARVIS</option><option>CONFIGURATION</option><option>CLOUD</option></select></label>
       <label>Severity<select value={filters.severity} onChange={set("severity")}><option value="">Any</option><option>info</option><option>warning</option><option>critical</option></select></label></div>
     {loading && !rows.length ? <div className="admin-empty" role="status">Loading integration events...</div> : !rows.length ? <div className="admin-empty"><b>No integration events match</b><span>Connected projects have not sent matching events yet.</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Integration events table"><table className="people-table"><thead><tr><th>Occurred</th><th>Source</th><th>Type</th><th>Project</th><th>Severity</th><th>Subject</th></tr></thead><tbody>

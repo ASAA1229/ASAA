@@ -11,13 +11,12 @@ from sqlalchemy import select
 from asaa_ap.config import Settings
 from asaa_integration import alerts
 from asaa_notifications.models import NotificationMessage
-from tests.integration_support import (URL, as_producer, db_of, install_settings, integration_settings, jarvis_envelope)  # noqa: F401
+from tests.integration_support import (PRODUCERS, URL, as_producer, db_of, install_settings, integration_settings, jarvis_envelope)  # noqa: F401
 from tests.test_integration_alerts import grant
 
 REPO = Path(__file__).resolve().parents[3]
 EXPECTED_PRODUCERS = {
     "jarvis-events": {"source": "jarvis", "project": "JARVIS", "typePrefix": "jarvis."},
-    "templates-events": {"source": "templates", "project": "TEMPLATES", "typePrefix": "templates."},
 }
 
 
@@ -28,7 +27,7 @@ def producer(**over):
 # ------------------------------------------------------------------------------------ producer mapping validation
 
 def test_valid_mappings_are_accepted():
-    assert set(Settings(integration_producers=EXPECTED_PRODUCERS).integration_producers) == set(EXPECTED_PRODUCERS)
+    assert set(Settings(integration_producers=PRODUCERS).integration_producers) == set(PRODUCERS)
 
 
 @pytest.mark.parametrize("bad", [
@@ -60,7 +59,7 @@ def test_the_producers_setting_is_read_from_its_documented_environment_variable(
 
 
 @pytest.mark.parametrize("compose", ["deploy/docker-compose.yml", "deploy/local-prod/docker-compose.yml"])
-def test_deployment_configuration_ships_the_three_ecosystem_producers(compose):
+def test_deployment_configuration_ships_only_the_active_ecosystem_producers(compose):
     document = yaml.safe_load((REPO / compose).read_text())
     configured = json.loads(document["services"]["api"]["environment"]["ASAA_AP_INTEGRATION_PRODUCERS"])
     assert configured == EXPECTED_PRODUCERS
@@ -97,11 +96,11 @@ def test_the_stream_cap_is_per_source_and_configurable(jarvis, monkeypatch):
     jarvis.post(URL, json=critical("one"))
     jarvis.post(URL, json=critical("two"))
     assert len(messages(jarvis)) == 1
-    as_producer(jarvis, "templates-events")  # another source has its own budget
+    as_producer(jarvis, "configuration-events")  # another source has its own budget
     grant(db_of(jarvis), "bob", ["integration:event:read"])
     from tests.integration_support import envelope
-    assert jarvis.post(URL, json=envelope(source="templates", project="TEMPLATES", type="templates.security.breach", severity="critical")).status_code == 201
-    assert len(messages(jarvis)) == 3  # alice + bob get the templates alert (one stream each) on top of the first jarvis alert
+    assert jarvis.post(URL, json=envelope(source="configuration", project="CONFIGURATION", type="configuration.security.breach", severity="critical")).status_code == 201
+    assert len(messages(jarvis)) == 3  # alice + bob get the configuration alert (one stream each) on top of the first jarvis alert
 
 
 def test_the_window_expiry_reopens_the_streams(jarvis):

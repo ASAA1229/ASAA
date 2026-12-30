@@ -14,9 +14,9 @@ from tests.integration_support import PRODUCERS, URL, WRITER, as_producer, envel
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACTS = ROOT / "contracts" / "ecosystem" / "v1"
 FILES = ["ecosystem-registry.json", "ecosystem-registry.schema.json", "event-envelope.schema.json", "service-manifest.schema.json"]
-SIBLINGS = {"JARVIS": "JARVIS/contracts/asaa-ecosystem/v1", "Templates": "Templates/contracts/asaa-ecosystem/v1",
+SIBLINGS = {"JARVIS": "JARVIS/contracts/asaa-ecosystem/v1",
             "Configuration": "Configuration/contracts/asaa-ecosystem/v1", "cloud": "cloud/contracts/asaa-ecosystem/v1"}
-ALL_PROJECTS = {"ASAA", "JARVIS", "TEMPLATES", "CONFIGURATION", "CLOUD"}
+ALL_PROJECTS = {"ASAA", "JARVIS", "CONFIGURATION", "CLOUD"}
 
 
 def load(path):
@@ -69,13 +69,13 @@ def test_each_registered_producer_can_deliver_its_own_events_and_redeliver_idemp
 
 
 def test_producer_cannot_emit_another_projects_events(client):
-    as_producer(client, client_id="templates-events")
+    as_producer(client, client_id="configuration-events")
     resp = client.post(URL, json=envelope(source="jarvis", project="JARVIS", type="jarvis.task.completed"))
     assert resp.status_code in (400, 403, 422)
 
 
 def test_identity_endpoint_shape_used_by_consumers(client):
-    client.app.dependency_overrides[get_principal] = lambda: Principal("svc-templates", "org-a", frozenset({"supplier:read"}))
+    client.app.dependency_overrides[get_principal] = lambda: Principal("svc-configuration", "org-a", frozenset({"supplier:read"}))
     body = client.get("/api/v1/me").json()
     assert set(body) == {"subject", "organization_id", "permissions"} and body["permissions"] == ["supplier:read"]
 

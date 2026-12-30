@@ -60,7 +60,7 @@ def test_aggregates_states_and_never_fails_when_siblings_are_offline(client, mon
     fake = FakeTransport({
         "http://127.0.0.1:3000/.well-known/asaa-service": (200, manifest("jarvis", "JARVIS", "degraded")),
         "http://127.0.0.1:3100/v1/health": (200, {"status": "ok"}),
-        "http://127.0.0.1:4000/.well-known/asaa-service": (503, b"unavailable"),
+        "http://127.0.0.1:8290/.well-known/asaa-service": (503, b"unavailable"),
     })
     monkeypatch.setattr(ecosystem, "transport", fake)
     response = client.get(URL)
@@ -69,15 +69,15 @@ def test_aggregates_states_and_never_fails_when_siblings_are_offline(client, mon
     assert rows["asaa-api"]["status"] in {"ok", "degraded"} and rows["asaa-api"]["version"] == "0.4.0"
     assert rows["jarvis"] == {**rows["jarvis"], "status": "degraded", "version": "1.2.3", "commit": "abcdef1"}
     assert rows["jarvis-ai-gateway"]["status"] == "ok" and rows["jarvis-ai-gateway"]["version"] is None
-    assert rows["templates-api"]["status"] == "down"
-    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway", "templates-api", "templates-web",
+    assert rows["asaa-configuration"]["status"] == "down"
+    assert set(rows) == {"asaa-api", "asaa-portal", "jarvis", "jarvis-ai-gateway",
                          "config-server", "asaa-configuration", "asaa-cloud-console"}
     assert rows["config-server"]["project"] == "CONFIGURATION" and rows["asaa-cloud-console"]["project"] == "CLOUD"
     assert rows["config-server"]["status"] == rows["asaa-cloud-console"]["status"] == "unreachable"  # offline siblings are mapped, not raised
     # Services with neither manifestPath nor healthPath are listed but never probed.
-    for portal in ("asaa-portal", "templates-web"):
-        assert rows[portal]["status"] == "not-probed" and rows[portal]["version"] is None and rows[portal]["commit"] is None
-    assert not any(any(port in url for port in (":5173", ":5000", ":8100", ":8200")) for url, _ in fake.calls)
+    portal = rows["asaa-portal"]
+    assert portal["status"] == "not-probed" and portal["version"] is None and portal["commit"] is None
+    assert not any(any(port in url for port in (":5173", ":8100")) for url, _ in fake.calls)
     assert all("checkedAt" in row for row in rows.values())
     assert all(timeout <= 2 for _, timeout in fake.calls)
     assert not any(url.startswith("http://127.0.0.1:8001") for url, _ in fake.calls)  # self is not probed over HTTP
@@ -95,12 +95,12 @@ def test_timeouts_and_garbage_are_mapped_not_raised(client, monkeypatch):
     as_p(client)
     monkeypatch.setattr(ecosystem, "transport", FakeTransport({
         "http://127.0.0.1:3000/.well-known/asaa-service": TimeoutError("slow"),
-        "http://127.0.0.1:4000/.well-known/asaa-service": (200, b"<html>not json"),
+        "http://127.0.0.1:8443/.well-known/asaa-service": (200, b"<html>not json"),
         "http://127.0.0.1:8290/.well-known/asaa-service": (200, manifest("asaa-configuration", "CONFIGURATION", extra="field")),
     }))
     rows = by_service(client.get(URL).json())
     assert rows["jarvis"]["status"] == "unreachable"
-    assert rows["templates-api"]["status"] == "invalid"
+    assert rows["config-server"]["status"] == "invalid"
     assert rows["asaa-configuration"]["status"] == "invalid"
 
 
@@ -108,10 +108,10 @@ def test_manifest_identity_must_match_the_registry(client, monkeypatch):
     as_p(client)
     monkeypatch.setattr(ecosystem, "transport", FakeTransport({
         "http://127.0.0.1:3000/.well-known/asaa-service": (200, manifest("someone-else", "JARVIS")),
-        "http://127.0.0.1:4000/.well-known/asaa-service": (200, manifest("templates-api", "JARVIS")),
+        "http://127.0.0.1:8443/.well-known/asaa-service": (200, manifest("config-server", "JARVIS")),
     }))
     rows = by_service(client.get(URL).json())
-    assert rows["jarvis"]["status"] == "invalid" and rows["templates-api"]["status"] == "invalid"
+    assert rows["jarvis"]["status"] == "invalid" and rows["config-server"]["status"] == "invalid"
 
 
 def test_fresh_results_are_cached_and_stale_ones_are_served_while_one_refresh_runs(client, monkeypatch):
@@ -239,9 +239,9 @@ def test_default_transport_uses_no_proxy_and_a_single_deadline(monkeypatch):
 
 def test_non_loopback_requires_an_explicit_allowlist_and_https(client, monkeypatch):
     as_p(client)
-    fake = FakeTransport({"https://templates.internal.example:4000/.well-known/asaa-service": (200, manifest("templates-api", "TEMPLATES"))})
+    fake = FakeTransport({"https://configuration.internal.example:4000/.well-known/asaa-service": (200, manifest("config-server", "CONFIGURATION"))})
     monkeypatch.setattr(ecosystem, "transport", fake)
-    monkeypatch.setenv("ASAA_AP_ECOSYSTEM_TEMPLATES_API_URL", "https://templates.internal.example:4000")
+    monkeypatch.setenv("ASAA_AP_ECOSYSTEM_CONFIG_SERVER_URL", "https://configuration.internal.example:4000")
 
     def configure(hosts, insecure=()):
         ecosystem.reset_cache()
@@ -250,18 +250,18 @@ def test_non_loopback_requires_an_explicit_allowlist_and_https(client, monkeypat
             "environment": "development"})())
 
     configure([])
-    blocked = by_service(client.get(URL).json())["templates-api"]
+    blocked = by_service(client.get(URL).json())["config-server"]
     assert blocked["status"] == "invalid" and "allowlist" in blocked["detail"]
     assert not any("internal.example" in url for url, _ in fake.calls)
-    configure(["templates.internal.example"])
-    assert by_service(client.get(URL).json())["templates-api"]["status"] == "ok"
+    configure(["configuration.internal.example"])
+    assert by_service(client.get(URL).json())["config-server"]["status"] == "ok"
     # Plain http to an allowlisted host is refused unless the host is explicitly listed as insecure-http.
-    monkeypatch.setenv("ASAA_AP_ECOSYSTEM_TEMPLATES_API_URL", "http://templates.internal.example:4000")
-    configure(["templates.internal.example"])
-    assert by_service(client.get(URL).json())["templates-api"]["status"] == "invalid"
-    configure(["templates.internal.example"], insecure=["templates.internal.example"])
-    fake.routes["http://templates.internal.example:4000/.well-known/asaa-service"] = (200, manifest("templates-api", "TEMPLATES"))
-    assert by_service(client.get(URL).json())["templates-api"]["status"] == "ok"
+    monkeypatch.setenv("ASAA_AP_ECOSYSTEM_CONFIG_SERVER_URL", "http://configuration.internal.example:4000")
+    configure(["configuration.internal.example"])
+    assert by_service(client.get(URL).json())["config-server"]["status"] == "invalid"
+    configure(["configuration.internal.example"], insecure=["configuration.internal.example"])
+    fake.routes["http://configuration.internal.example:4000/.well-known/asaa-service"] = (200, manifest("config-server", "CONFIGURATION"))
+    assert by_service(client.get(URL).json())["config-server"]["status"] == "ok"
 
 
 @pytest.mark.parametrize("url,ok", [
@@ -380,13 +380,13 @@ def test_service_with_neither_path_is_not_probed_even_with_a_url(client, monkeyp
     as_p(client)
     reg = tmp_path / "registry.json"
     reg.write_text(json.dumps({"schema": "asaa.ecosystem-registry.v1", "orgId": "asaa", "projects": [
-        {"code": "TEMPLATES", "services": [{"service": "templates-web", "devBaseUrl": "http://127.0.0.1:5000"}]}]}))
+        {"code": "ASAA", "services": [{"service": "asaa-portal", "devBaseUrl": "http://127.0.0.1:5173"}]}]}))
     monkeypatch.setattr(ecosystem, "get_settings", lambda: type("S", (), {
         "ecosystem_registry_path": str(reg), "ecosystem_allowed_hosts": [], "environment": "development"})())
     fake = FakeTransport({})
     monkeypatch.setattr(ecosystem, "transport", fake)
     rows = client.get(URL).json()["services"]
-    assert [(r["service"], r["status"]) for r in rows] == [("templates-web", "not-probed")] and fake.calls == []
+    assert [(r["service"], r["status"]) for r in rows] == [("asaa-portal", "not-probed")] and fake.calls == []
 
 
 def test_probes_forward_the_triggering_request_id_across_the_probe_threads(client, monkeypatch):

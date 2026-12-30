@@ -1,6 +1,7 @@
 """Ecosystem event ingestion (asaa.event.v1): validation, permissions, org binding, idempotency, secrets, audit."""
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import jsonschema
@@ -9,6 +10,7 @@ from sqlalchemy import select
 
 from asaa_ap.models import AuditEvent
 from asaa_ap.security import get_principal
+from asaa_integration.models import IntegrationEvent
 from tests.integration_support import (URL, WRITER, as_producer, db_of, envelope, integration_settings, jarvis_envelope,  # noqa: F401
                                        now_iso)
 
@@ -35,10 +37,10 @@ def test_accepts_event_stores_it_and_writes_audit(client):
     assert response.json()["status"] == "accepted"
     listed = client.get(URL).json()
     assert [e["id"] for e in listed] == [body["id"]]
-    assert listed[0]["received_by"] == "svc-templates-events" and listed[0]["organization_id"] == "org-a"
+    assert listed[0]["received_by"] == "svc-configuration-events" and listed[0]["organization_id"] == "org-a"
     audit = received_audits(client)
     assert len(audit) == 1 and audit[0].entity_id == body["id"] and audit[0].correlation_id == "audit-corr-1234"
-    assert "data" not in audit[0].details and audit[0].details["client_id"] == "templates-events"
+    assert "data" not in audit[0].details and audit[0].details["client_id"] == "configuration-events"
 
 
 def test_same_id_same_content_is_duplicate_and_creates_no_second_row_or_audit(client):
@@ -48,7 +50,7 @@ def test_same_id_same_content_is_duplicate_and_creates_no_second_row_or_audit(cl
     assert again.status_code == 200 and again.json()["status"] == "duplicate"
     assert len(client.get(URL).json()) == 1 and len(received_audits(client)) == 1
     # The same instant written with another offset is the same content.
-    from datetime import datetime, timedelta, timezone
+    from datetime import timedelta
     instant = datetime.fromisoformat(body["time"])
     shifted = dict(body, time=instant.astimezone(timezone(timedelta(hours=1))).isoformat())
     assert client.post(URL, json=shifted).json()["status"] == "duplicate"
@@ -79,7 +81,7 @@ def test_reads_are_scoped_to_the_callers_org(client):
 
 @pytest.mark.parametrize("patch", [
     {"specversion": "asaa.event.v2"}, {"id": "not-a-uuid"}, {"source": "Bad Source"}, {"type": "unknown.thing.done"},
-    {"type": "templates.only"}, {"time": "2026-11-18T10:00:00"}, {"time": "yesterday"}, {"project": "OTHER"}, {"severity": "fatal"},
+    {"type": "configuration.only"}, {"time": "2026-11-18T10:00:00"}, {"time": "yesterday"}, {"project": "OTHER"}, {"severity": "fatal"},
     {"correlationId": "short"}, {"subject": "x" * 201}, {"subject": "has space"}, {"subject": "line\nbreak"}, {"orgId": ""},
     {"data": "string"}, {"extra": 1},
 ])
@@ -118,7 +120,7 @@ def test_data_is_capped_at_16_kib(client):
 
 
 def test_list_filters_and_pagination(client):
-    specs = [("templates-events", "templates", "templates.generation.completed", "TEMPLATES", "info", -3),
+    specs = [("configuration-events", "configuration", "configuration.policy.checked", "CONFIGURATION", "info", -3),
              ("jarvis-events", "jarvis", "jarvis.security.alert", "JARVIS", "critical", -2),
              ("jarvis-events", "jarvis", "jarvis.task.completed", "JARVIS", "info", -1)]
     for client_id, source, kind, project, severity, offset in specs:
@@ -127,15 +129,31 @@ def test_list_filters_and_pagination(client):
         assert response.status_code == 201, response.text
     as_producer(client)
     everything = client.get(URL).json()
-    assert [e["type"] for e in everything] == ["jarvis.task.completed", "jarvis.security.alert", "templates.generation.completed"]
+    assert [e["type"] for e in everything] == ["jarvis.task.completed", "jarvis.security.alert", "configuration.policy.checked"]
     assert len(client.get(URL, params={"source": "jarvis"}).json()) == 2
     assert [e["type"] for e in client.get(URL, params={"type": "jarvis.security.alert"}).json()] == ["jarvis.security.alert"]
-    assert len(client.get(URL, params={"project": "TEMPLATES"}).json()) == 1
+    assert len(client.get(URL, params={"project": "CONFIGURATION"}).json()) == 1
     assert [e["severity"] for e in client.get(URL, params={"severity": "critical"}).json()] == ["critical"]
     assert len(client.get(URL, params={"limit": 2}).json()) == 2
     assert len(client.get(URL, params={"limit": 2, "offset": 2}).json()) == 1
     for bad in ({"limit": 0}, {"limit": 501}, {"offset": -1}, {"project": "NOPE"}, {"severity": "nope"}):
         assert client.get(URL, params=bad).status_code == 422
+
+
+@pytest.mark.parametrize("project", ["TEMPLATES", "PORTFOLIO"])
+def test_stored_events_of_removed_projects_stay_readable_but_new_ones_are_refused(client, project):
+    source = project.lower()
+    stamp = datetime.now(timezone.utc)
+    session = db_of(client)
+    session.add(IntegrationEvent(id=str(uuid.uuid4()), organization_id="org-a", source=source, type=f"{source}.release.published",
+                                 project=project, severity="info", declared_severity="info", occurred_at=stamp, data={"files": 3},
+                                 received_by="svc-old"))
+    session.commit()
+    listed = client.get(URL)
+    assert listed.status_code == 200 and [(e["project"], e["data"]) for e in listed.json()] == [(project, {"files": 3})]
+    assert len(client.get(URL, params={"source": source}).json()) == 1
+    assert client.post(URL, json=envelope(source=source, project=project, type=f"{source}.release.published")).status_code == 422
+    assert client.post(URL, json=envelope(project=project)).status_code == 422
 
 
 def test_unauthenticated_requests_are_rejected(client):

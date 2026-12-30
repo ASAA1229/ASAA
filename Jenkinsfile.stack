@@ -8,8 +8,8 @@ pipeline {
   }
   parameters {
     choice(name: 'ACTION', choices: ['DEPLOY', 'START', 'STOP', 'RESTART', 'STATUS'], description: 'Manage the localhost development stack.')
-    string(name: 'SOURCE_BRANCH', defaultValue: 'new', trim: true, description: 'Git branch to validate and run for all three repositories.')
-    string(name: 'GITHUB_READ_CREDENTIALS_ID', defaultValue: 'github-read-token', trim: true, description: 'Jenkins username/password credential with read access to all three GitHub repositories.')
+    string(name: 'SOURCE_BRANCH', defaultValue: 'new', trim: true, description: 'Git branch to validate and run for both repositories.')
+    string(name: 'GITHUB_READ_CREDENTIALS_ID', defaultValue: 'github-read-token', trim: true, description: 'Jenkins username/password credential with read access to both GitHub repositories.')
   }
   stages {
     stage('Checkout stack controller') {
@@ -34,7 +34,7 @@ pipeline {
         '''
       }
     }
-    stage('Checkout three projects') {
+    stage('Checkout projects') {
       when {
         expression { params.ACTION == 'DEPLOY' }
       }
@@ -42,8 +42,7 @@ pipeline {
         script {
           def repositories = [
             [directory: 'ASAA', url: 'https://github.com/ASAA1229/ASAA.git'],
-            [directory: 'JARVIS', url: 'https://github.com/ASAA1229/JARVIS.git'],
-            [directory: 'Templates', url: 'https://github.com/ASAA1229/Templates.git']
+            [directory: 'JARVIS', url: 'https://github.com/ASAA1229/JARVIS.git']
           ]
           for (repository in repositories) {
             dir("projects/${repository.directory}") {
@@ -91,52 +90,6 @@ pipeline {
               throw "JARVIS browser smoke failed. Check headless Edge access for the Jenkins service account."
             }
           '''
-        }
-        dir('projects/Templates') {
-          withEnv(['TEMPLATES_PG_PORT=54339']) {
-            bat 'npm install --no-audit --no-fund'
-            bat 'npm run check:pm'
-            bat 'npm run db:local -- init'
-            bat 'npm run db:deploy'
-            powershell '''
-              $ErrorActionPreference = "Stop"
-              $testDatabaseLine = Get-Content "apps/api/.env" |
-                Where-Object { $_ -match "^TEST_DATABASE_URL=" } |
-                Select-Object -First 1
-              if (-not $testDatabaseLine) {
-                throw "TEST_DATABASE_URL was not created by the local PostgreSQL initializer."
-              }
-              $match = [regex]::Match($testDatabaseLine, '^TEST_DATABASE_URL="?([^"]+)"?$')
-              if (-not $match.Success) {
-                throw "TEST_DATABASE_URL in apps/api/.env has an unexpected format."
-              }
-              $env:DATABASE_URL = $match.Groups[1].Value
-              npm run db:deploy -w @asaa/api
-              if ($LASTEXITCODE -ne 0) {
-                throw "Applying migrations to the Templates test database failed."
-              }
-              Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-            '''
-            bat 'npm run validate'
-            bat 'npm run validate:generated'
-          }
-        }
-      }
-    }
-    stage('Prepare Templates database') {
-      when {
-        anyOf {
-          expression { params.ACTION == 'DEPLOY' }
-          expression { params.ACTION == 'START' }
-          expression { params.ACTION == 'RESTART' }
-        }
-      }
-      steps {
-        dir('projects/Templates') {
-          withEnv(['TEMPLATES_PG_PORT=54339']) {
-            bat 'npm run db:local -- init'
-            bat 'npm run db:deploy'
-          }
         }
       }
     }

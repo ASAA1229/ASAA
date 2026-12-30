@@ -11,7 +11,7 @@ from asaa_integration import alerts, events
 
 URL = "/api/v1/integration/events"
 PRODUCERS = {
-    "templates-events": {"source": "templates", "project": "TEMPLATES", "typePrefix": "templates."},
+    "configuration-events": {"source": "configuration", "project": "CONFIGURATION", "typePrefix": "configuration."},
     "jarvis-events": {"source": "jarvis", "project": "JARVIS", "typePrefix": "jarvis."},
 }
 WRITER = {"integration:event:write", "integration:event:read"}
@@ -38,7 +38,7 @@ def integration_settings(monkeypatch):
     events.reset_rate_limits()
 
 
-def as_producer(client, client_id="templates-events", org="org-a", perms=WRITER, subject=None):
+def as_producer(client, client_id="configuration-events", org="org-a", perms=WRITER, subject=None):
     subject = subject or f"svc-{client_id}"
     client.app.dependency_overrides[get_principal] = lambda: Principal(subject, org, frozenset(perms), client_id)
 
@@ -48,8 +48,8 @@ def now_iso(offset_seconds=0, tz=timezone.utc):
 
 
 def envelope(**over):
-    base = {"specversion": "asaa.event.v1", "id": str(uuid.uuid4()), "source": "templates", "type": "templates.generation.completed",
-            "time": now_iso(), "orgId": "org-a", "project": "TEMPLATES", "subject": "generation/abc",
+    base = {"specversion": "asaa.event.v1", "id": str(uuid.uuid4()), "source": "configuration", "type": "configuration.policy.checked",
+            "time": now_iso(), "orgId": "org-a", "project": "CONFIGURATION", "subject": "policy/abc",
             "correlationId": "corr-12345678", "severity": "info", "data": {"files": 3, "durationMs": 120}}
     base.update(over)
     return base
