@@ -11,11 +11,11 @@ This is the current status. Older sections below are kept as history. Results co
 
 | Measure | Result |
 |---|---|
-| Release on `main` | `cdc12b03` (2026-12-30); later commits change documentation only |
+| Release on `main` | `8921aaa2` (2026-12-30); later commits change documentation only |
 | Live on | API on Render, web on Vercel |
-| Automated tests | In CI on the released commit: API 1,017 passed, 30 skipped; web 202 passed; browser end-to-end 150 passed, 33 skipped across Chromium, Firefox, WebKit and two phone profiles; 0 failed. The PostgreSQL job runs the API tests again: 1,030 passed, 17 skipped |
+| Automated tests | In CI on the released commit: API 1,017 passed, 30 skipped; web 225 passed; browser end-to-end 167 passed, 67 skipped across Chromium, Firefox, WebKit and two phone profiles; 0 failed. The PostgreSQL job runs the API tests again: 1,030 passed, 17 skipped |
 | Coverage | API 90%, web 50% of statements (measured on 2026-12-29, before the newest features) |
-| CI | API quality 52625923061, PostgreSQL 52625923041, Web 52625922986: all passed |
+| CI | API quality 52719511538, PostgreSQL 52719511458, Web 52719511557: all passed |
 | Features | 41 implemented with passing tests, 37 partly built, 4 built but awaiting live verification, 40 not built (122 rows) |
 
 ### Finalised
@@ -70,6 +70,15 @@ On `main` as `cdc12b03`. Tested with a local copy in a real browser (each role o
 - With Auth0 connected, invitations, role changes and the removal of leavers happen by themselves. **Off until the settings in `.env.example` are set**; until then approved requests wait.
 - Company e-mail addresses (`first.last@company-domain`): **paused**. The owner enters the domain and turns it on under Logins & roles. ASAA makes the address, not the mailbox.
 - Migration `0037` adds two tables.
+
+### Clearer screens and real overview figures, released 2026-12-30
+
+On `main` as `8921aaa2`. Tested with a local copy in a real browser as five roles. The live pages load without errors at 1280 and 375 px. Not yet tried signed in on the live site.
+
+- Text is at least 12 px, with clearer fields, status colours and spacing. On phones, tables become labelled cards.
+- The overview shows unpaid customer invoices by how late they are. This replaced an illustrative chart that was not based on records.
+- The bell counts the requests that wait for the signed-in person's decision and opens them. Help explains the open page, and "On this page" jumps to a section.
+- Lists loaded 50 records without saying so; they now load up to 200, and the overview says when there may be more.
 
 ### Implemented, testing pending
 
