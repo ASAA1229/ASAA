@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 import { plusDays, today } from "./timeZones.js";
 import { day, statusClass } from "./format.js";
 import { useCreateRequest } from "./useCreateRequest.js";
+import { FormFold, RefreshButton, Skeleton } from "./ui.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
 const cell = value => (value === null || value === undefined || value === "" ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(value) ? day(value) : String(value));
 
 function useList(api, path, enabled, version) {
-  const [state, setState] = useState({ rows: [], loading: false, error: "" });
+  const [state, setState] = useState({ rows: [], loading: !!enabled, error: "" });
   const load = useCallback(async () => {
     if (!enabled) return;
     setState(s => ({ ...s, loading: true, error: "" }));
@@ -54,9 +55,10 @@ function Messages({ error, notice }) {
 function RecordTable({ title, description, empty, list, columns, actions = [], permissions, busy }) {
   return <section className="panel list-panel">
     <div className="list-heading"><div><h2>{title}</h2><p>{description}</p></div>
-      <button className="btn btn-quiet" onClick={list.reload} disabled={list.loading}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={list.reload} loading={list.loading}/></div>
     {list.error && <div className="notice" role="alert">{list.error}</div>}
     {!list.rows.length && !list.loading ? <div className="admin-empty"><b>Nothing here yet</b><span>{empty || `${title.replace(/ \(.*\)$/, "")} appear here once they are added.`}</span></div>
+      : !list.rows.length ? <Skeleton label={`Loading ${title.toLowerCase()}…`}/>
       : <div className="table-wrap"><table><thead><tr>{columns.map(([h]) => <th key={h}>{h}</th>)}{actions.length > 0 && <th>Actions</th>}</tr></thead>
         <tbody>{list.rows.map(row => <tr key={row.id}>{columns.map(([h, get]) => <td key={h}>{h === "Status" && get(row) ? <span className={statusClass(get(row))}>{get(row)}</span> : cell(get(row))}</td>)}
           {actions.length > 0 && <td>{actions.filter(([, perm, applies]) => permissions.includes(perm) && applies(row)).map(([label, , , handler]) =>
@@ -161,17 +163,17 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
         ["Issue", "ap:po:issue", r => r.status === "Approved", r => run(() => post(`/api/v1/ap/purchase-orders/${r.id}/issue`), "Purchase order issued.", reloadAll)],
         ["Cancel", "ap:po:write", r => ["Draft", "Approved", "Issued"].includes(r.status) && !r.lines?.some(l => Number(l.received_quantity) > 0), r => run(() => { if (reason.trim().length < 3) throw new Error("Enter a reason first."); return post(`/api/v1/ap/purchase-orders/${r.id}/cancel`, { reason: reason.trim() }); }, "Purchase order cancelled.", reloadAll)]]} />}
     {permissions.includes("ap:receipt:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Record goods received</h2><p>Receipts against an issued purchase order feed invoice matching. One line per submission.</p></div></div>
-      <form className="form-grid" aria-label="Record goods received" onSubmit={record}>
+      <FormFold><form className="form-grid" aria-label="Record goods received" onSubmit={record}>
         <Field label="Purchase order"><RecordSelect rows={orders?.filter(o => o.status === "Issued")} text={orderName} value={receipt.purchase_order_id} onChange={value => setReceipt(r => ({ ...r, purchase_order_id: value, po_line_id: "" }))} empty="No issued orders yet" /></Field>
         <Field label="Order line"><RecordSelect rows={orders && (orders.find(o => o.id === receipt.purchase_order_id)?.lines || [])} text={l => `${l.description} (${l.received_quantity} of ${l.quantity} ${l.unit_of_measure} received)`} value={receipt.po_line_id} onChange={value => setReceipt(r => ({ ...r, po_line_id: value }))} empty="Choose an order first" /></Field>
         <Field label="Quantity received"><input required inputMode="decimal" value={receipt.quantity} onChange={e => setReceipt(r => ({ ...r, quantity: e.target.value }))} /></Field>
         <Field label="Received date"><input required type="date" value={receipt.received_date} onChange={e => setReceipt(r => ({ ...r, received_date: e.target.value }))} /></Field>
         <Field label="Reference (optional)"><input value={receipt.reference} onChange={e => setReceipt(r => ({ ...r, reference: e.target.value }))} /></Field>
-        <button className="btn btn-primary" disabled={busy}>Record receipt</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Record receipt</button></form></FormFold></section>}
     {permissions.includes("ap:receipt:read") && <RecordTable title="Goods receipts" description="Recorded deliveries against purchase orders." list={receipts} permissions={permissions} busy={busy}
       columns={[["Purchase order", r => nameOf(orders, r.purchase_order_id, o => o.po_number)], ["Received", r => r.received_date], ["Reference", r => r.reference], ["Lines", r => r.lines?.length]]} />}
     {permissions.includes("ap:invoice:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Capture supplier invoice</h2><p>Record the supplier invoice. It is then matched against the purchase order and received goods.</p></div></div>
-      <form className="form-grid" aria-label="Capture supplier invoice" onSubmit={capture}>
+      <FormFold><form className="form-grid" aria-label="Capture supplier invoice" onSubmit={capture}>
         <Field label="Supplier"><RecordSelect rows={suppliers?.filter(s => !["Draft", "Archived"].includes(s.status))} text={supplierName} value={form.supplier_id} onChange={value => setForm(f => ({ ...f, supplier_id: value, purchase_order_id: "" }))} empty="No verified suppliers yet" /></Field>
         <Field label="Purchase order (optional)"><RecordSelect rows={orders?.filter(o => o.supplier_id === form.supplier_id && !["Rejected", "Cancelled"].includes(o.status))} text={orderName} value={form.purchase_order_id} onChange={value => setForm(f => ({ ...f, purchase_order_id: value, currency: orders?.find(o => o.id === value)?.currency || f.currency }))} required={false} empty="No orders for this supplier" /></Field>
         <Field label="Invoice number"><input required value={form.invoice_number} onChange={set("invoice_number")} /></Field>
@@ -180,7 +182,7 @@ export function PayablesPanel({ api, claims, connected, suppliersVersion, reques
         <Field label="Due date"><input required type="date" value={form.due_date} onChange={set("due_date")} /></Field>
         <Field label="Tax total"><input required inputMode="decimal" value={form.tax_total} onChange={set("tax_total")} /></Field>
         <Field label="Invoice total"><input required inputMode="decimal" value={form.total} onChange={set("total")} /></Field>
-        <button className="btn btn-primary" disabled={busy}>Capture invoice</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Capture invoice</button></form></FormFold></section>}
     {permissions.includes("ap:invoice:read") && <RecordTable title="Supplier invoices" description="Captured, matched, reviewed by someone other than the capturer, then batched for payment." list={invoices} permissions={permissions} busy={busy}
       columns={[["Invoice", r => r.invoice_number], ["Supplier", r => nameOf(suppliers, r.supplier_id, supplierName)], ["Total", r => `${r.total} ${r.currency}`], ["Due", r => r.due_date], ["Status", r => r.status], ["Match", r => r.match_result?.exceptions?.join(", ") || r.match_result?.outcome]]}
       actions={[["Match", "ap:invoice:match", r => ["Captured", "Exception", "Matched"].includes(r.status), r => run(() => post(`/api/v1/ap/supplier-invoices/${r.id}/match`), "Matching complete.", reloadAll)],
@@ -395,41 +397,41 @@ export function AttendancePanel({ api, claims, connected }) {
           : <div className="table-wrap"><table><thead><tr><th>Employee</th><th>Worked (min)</th><th>Rostered days</th><th>Days without attendance</th><th>Open records</th><th>Overtime pending (min)</th><th>Overtime approved (min)</th></tr></thead>
             <tbody>{summary.data.employees.map(e => <tr key={e.employee_id}><td>{person(e)}</td><td>{e.worked_minutes}</td><td>{e.rostered_days}</td><td>{e.days_without_attendance}</td><td>{e.open_records}</td><td>{e.overtime_pending_minutes}</td><td>{e.overtime_approved_minutes}</td></tr>)}</tbody></table></div>}</>}</section>}
     {permissions.includes("attendance:correction:request") && <section className="panel list-panel"><div className="list-heading"><div><h2>Request a correction</h2><p>Missed or wrong clock times need an independent reviewer.</p></div></div>
-      <form className="form-grid" aria-label="Request a correction" onSubmit={requestCorrection}>
+      <FormFold><form className="form-grid" aria-label="Request a correction" onSubmit={requestCorrection}>
         <Field label="Work date"><input required type="date" value={correction.work_date} onChange={e => setCorrection(c => ({ ...c, work_date: e.target.value }))} /></Field>
         <Field label="Clock in"><input required type="time" value={correction.clock_in} onChange={e => setCorrection(c => ({ ...c, clock_in: e.target.value }))} /></Field>
         <Field label="Clock out"><input required type="time" value={correction.clock_out} onChange={e => setCorrection(c => ({ ...c, clock_out: e.target.value }))} /></Field>
         <Field label="Reason"><input required minLength={5} value={correction.reason} onChange={e => setCorrection(c => ({ ...c, reason: e.target.value }))} /></Field>
-        <button className="btn btn-primary" disabled={busy}>Submit correction</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Submit correction</button></form></FormFold></section>}
     {permissions.includes("attendance:correction:read") && <RecordTable title="Corrections" description="Requests awaiting or past review." list={corrections} permissions={permissions} busy={busy}
       columns={[["Date", r => r.work_date], ["Employee", person], ["Requested in", r => r.requested_clock_in], ["Requested out", r => r.requested_clock_out], ["Reason", r => r.reason], ["Status", r => r.status]]}
       actions={[["Approve", "attendance:correction:review", r => r.status === "Pending", decide("/api/v1/attendance/corrections", "approve")], ["Reject", "attendance:correction:review", r => r.status === "Pending", decide("/api/v1/attendance/corrections", "reject")]]} />}
     {permissions.includes("attendance:shift:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Add a shift</h2><p>Define working hours, then assign people to the shift in the roster.</p></div></div>
-      <form className="form-grid" onSubmit={addShift} aria-label="Add a shift">
+      <FormFold><form className="form-grid" onSubmit={addShift} aria-label="Add a shift">
         <Field label="Shift code"><input required maxLength={40} pattern="[A-Za-z0-9_.\-]+" title="Letters, digits, dot, dash or underscore" value={shift.code} onChange={e => setShift(s => ({ ...s, code: e.target.value }))} /></Field>
         <Field label="Shift name"><input required minLength={2} maxLength={120} value={shift.name} onChange={e => setShift(s => ({ ...s, name: e.target.value }))} /></Field>
         <Field label="Starts"><input required type="time" value={shift.start_time} onChange={e => setShift(s => ({ ...s, start_time: e.target.value }))} /></Field>
         <Field label="Ends"><input required type="time" value={shift.end_time} onChange={e => setShift(s => ({ ...s, end_time: e.target.value }))} /></Field>
         <Field label="Break (minutes)"><input required type="number" min="0" max="480" value={shift.break_minutes} onChange={e => setShift(s => ({ ...s, break_minutes: e.target.value }))} /></Field>
         <Field label="Work arrangement"><select value={shift.work_arrangement} onChange={e => setShift(s => ({ ...s, work_arrangement: e.target.value }))}>{["On-site", "Remote", "Field", "Hybrid"].map(v => <option key={v}>{v}</option>)}</select></Field>
-        <button className="btn btn-primary" disabled={busy}>Add shift</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Add shift</button></form></FormFold></section>}
     {permissions.includes("attendance:shift:read") && <RecordTable title="Shifts" description="Shift definitions used by the roster." list={shifts} permissions={permissions} busy={busy}
       columns={[["Code", r => r.code], ["Name", r => r.name], ["Start", r => r.start_time], ["End", r => r.end_time], ["Break (min)", r => r.break_minutes], ["Arrangement", r => r.work_arrangement], ["Status", r => r.status]]} />}
     {permissions.includes("attendance:roster:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Assign a shift</h2><p>One shift per employee per day. Refused for approved leave and non-optional holidays.</p></div></div>
-      <form className="form-grid" aria-label="Assign a shift" onSubmit={assignRoster}>
+      <FormFold><form className="form-grid" aria-label="Assign a shift" onSubmit={assignRoster}>
         <Field label="Employee"><RecordSelect rows={employees} text={employeeName} value={assign.employee_id} onChange={value => setAssign(a => ({ ...a, employee_id: value }))} empty="No employees yet" /></Field>
         <Field label="Shift"><RecordSelect rows={permissions.includes("attendance:shift:read") && !shifts.error && shifts.rows} text={s => s.name || s.code || s.id} value={assign.shift_id} onChange={value => setAssign(a => ({ ...a, shift_id: value }))} empty="No shifts yet" /></Field>
         <Field label="Work date"><input required type="date" value={assign.work_date} onChange={e => setAssign(a => ({ ...a, work_date: e.target.value }))} /></Field>
-        <button className="btn btn-primary" disabled={busy}>Assign</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Assign</button></form></FormFold></section>}
     {canRoster && <RecordTable title="Roster (next 30 days)" description="Published shift assignments." list={roster} permissions={permissions} busy={busy}
       columns={[["Date", r => r.work_date], ["Employee", person], ["Shift", r => nameOf(shifts.rows, r.shift_id, s => s.name || s.code || s.id)]]}
       actions={[["Remove", "attendance:roster:write", () => true, r => run(() => api(`/api/v1/attendance/roster/${r.id}`, { method: "DELETE" }), "Assignment removed.", roster.reload)]]} />}
     {permissions.includes("attendance:holiday:write") && <section className="panel list-panel"><div className="list-heading"><div><h2>Add a holiday</h2><p>Non-optional holidays block roster assignments.</p></div></div>
-      <form className="form-grid" aria-label="Add a holiday" onSubmit={addHoliday}>
+      <FormFold><form className="form-grid" aria-label="Add a holiday" onSubmit={addHoliday}>
         <Field label="Date"><input required type="date" value={holiday.holiday_date} onChange={e => setHoliday(h => ({ ...h, holiday_date: e.target.value }))} /></Field>
         <Field label="Name"><input required minLength={2} value={holiday.name} onChange={e => setHoliday(h => ({ ...h, name: e.target.value }))} /></Field>
         <Field label="Optional holiday"><input type="checkbox" checked={holiday.optional} onChange={e => setHoliday(h => ({ ...h, optional: e.target.checked }))} /></Field>
-        <button className="btn btn-primary" disabled={busy}>Add holiday</button></form></section>}
+        <button className="btn btn-primary" disabled={busy}>Add holiday</button></form></FormFold></section>}
     {canHolidays && <RecordTable title="Holidays (this year)" description="Holiday calendar." list={holidays} permissions={permissions} busy={busy}
       columns={[["Date", r => r.holiday_date], ["Name", r => r.name], ["Optional", r => (r.optional ? "Yes" : "No")]]}
       actions={[["Delete", "attendance:holiday:write", () => true, r => run(() => api(`/api/v1/attendance/holidays/${r.id}`, { method: "DELETE" }), "Holiday deleted.", holidays.reload)]]} />}
@@ -583,7 +585,7 @@ export function AnalyticsPanel({ api, claims, connected }) {
       {trend.error && <div className="notice" role="alert">{trend.error}</div>}
       {trend.result && <div className="table-wrap"><table><thead><tr><th>Period</th><th>Records</th></tr></thead><tbody>{trend.result.series.map(r => <tr key={r.period}><td>{r.period}</td><td>{r.records}</td></tr>)}</tbody></table></div>}</section>}
     {capital && <section className="panel list-panel"><div className="list-heading"><div><h2>Working-capital position</h2><p>Receivables outstanding versus approved unpaid payables, per currency. Derived from records; not a cash balance.</p></div>
-      <button className="btn btn-quiet" onClick={load}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={load}/></div>
       <div className="table-wrap"><table><thead><tr><th>Currency</th><th>Receivables</th><th>Payables</th><th>Net</th></tr></thead><tbody>{Object.entries(capital.by_currency || {}).map(([c, v]) => <tr key={c}><td>{c}</td><td>{v.receivables_outstanding}</td><td>{v.payables_approved_unpaid}</td><td>{v.net}</td></tr>)}</tbody></table></div></section>}
     {cycles && <section className="panel list-panel"><div className="list-heading"><div><h2>Review cycle times</h2><p>Hours from creation to independent review.</p></div></div>
       <div className="table-wrap"><table><thead><tr><th>Dataset</th><th>Reviewed</th><th>Mean (h)</th><th>Median (h)</th><th>Longest (h)</th></tr></thead><tbody>{Object.entries(cycles.cycle_times || {}).map(([n, v]) => <tr key={n}><td>{n}</td><td>{v.reviewed_records}</td><td>{cell(v.mean_hours)}</td><td>{cell(v.median_hours)}</td><td>{cell(v.longest_hours)}</td></tr>)}</tbody></table></div></section>}

@@ -10,6 +10,7 @@ import { ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { today } from "./timeZones.js";
 import { day } from "./format.js";
 import { WF_BASE } from "./workforceFinancePath.js";
+import { Skeleton } from "./ui.jsx";
 
 export { WF_BASE };
 const WF = "/api/v1/workforce-finance";
@@ -69,7 +70,7 @@ function useResource(api, path, enabled = true) {
   return { ...state, reload: load };
 }
 
-function Loading({ text = "Loading…" }) { return <div className="empty-state" role="status"><RefreshCw size={16} className="spin"/> {text}</div>; }
+function Loading({ text = "Loading…", rows }) { return <Skeleton label={text} rows={rows}/>; }
 function LoadError({ error, status, onRetry }) {
   const text = status === 404 ? "This record was not found, or your account cannot see it." : status === 403 ? "Your account does not have permission to view this." : error;
   return <div className="notice" role="alert"><span>{text}</span>{onRetry && status !== 404 && status !== 403 && <button className="btn btn-quiet" onClick={onRetry}><RefreshCw size={14}/> Retry</button>}</div>;
@@ -105,14 +106,14 @@ function OverviewSection({ api, perms, claims }) {
     <section className="panel list-panel">
       <div className="list-heading"><div><h2>Workforce finance</h2><p>Expense claims, approvals and the customer and supplier records they relate to.</p></div>
         {perms.createClaims && <A to={`${WF_BASE}/claims/new`} className="btn btn-primary"><Plus size={15}/>New claim</A>}</div>
-      {mine.loading ? <Loading text="Loading your claims…"/> : mine.error ? <LoadError {...mine} onRetry={mine.reload}/> : perms.readClaims &&
+      {mine.loading && !mine.data ? <Loading rows={1} text="Loading your claims…"/> : mine.error ? <LoadError {...mine} onRetry={mine.reload}/> : perms.readClaims &&
         <div className="workforce-summary">
           <div><small>My drafts</small><b><A to={`${WF_BASE}/claims?view=mine&status=draft`}>{count("Draft")}</A></b></div>
           <div><small>Awaiting review</small><b><A to={`${WF_BASE}/claims?view=mine&status=pending`}>{count("Submitted")}</A></b></div>
           <div><small>Approved</small><b><A to={`${WF_BASE}/claims?view=mine&status=approved`}>{count("Approved")}</A></b></div>
           <div><small>Rejected</small><b><A to={`${WF_BASE}/claims?view=mine&status=rejected`}>{count("Rejected")}</A></b></div>
         </div>}
-      {perms.review && (pending.loading ? <Loading text="Loading the approval queue…"/> : pending.error ? <LoadError {...pending} onRetry={pending.reload}/> :
+      {perms.review && (pending.loading && !pending.data ? <Loading rows={1} text="Loading the approval queue…"/> : pending.error ? <LoadError {...pending} onRetry={pending.reload}/> :
         <p className="field-help"><ShieldCheck size={14}/> {(pending.data || []).filter(r => r.employee_subject !== claims.sub).length} claims from colleagues are waiting for your decision. <A to={`${WF_BASE}/approvals`}>Open approvals</A></p>)}
       {!perms.readClaims && <p className="field-help">This account has no expense-claim permissions.</p>}
     </section>
@@ -153,7 +154,7 @@ function ClaimList({ api, perms, view, filter }) {
       {Object.keys(FILTERS).map(f => <A key={f} to={href(view, f)} className={filter === f ? "selected" : ""}>{f[0].toUpperCase() + f.slice(1)}</A>)}
     </div>
     <div className="list-tools"><div className="search-box"><Receipt size={16}/><input aria-label="Search claims" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search expense claims…"/></div><span>{rows.length} {rows.length === 1 ? "claim" : "claims"}</span></div>
-    {list.loading ? <Loading text="Loading claims…"/> : list.error ? <LoadError {...list} onRetry={list.reload}/> :
+    {list.loading && !list.data ? <Loading text="Loading claims…"/> : list.error ? <LoadError {...list} onRetry={list.reload}/> :
       <ClaimRows rows={rows} detailBase={`${WF_BASE}/claims`} empty="No claims match this view."/>}
   </section>;
 }
@@ -209,8 +210,8 @@ function ClaimEdit({ api, id, claims }) {
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { if (claim.data) setForm({ ...claim.data, amount: String(claim.data.amount) }); }, [claim.data]);
-  if (claim.loading || (!form && !claim.error)) return <Loading text="Loading claim…"/>;
+  useEffect(() => { if (claim.data) setForm(current => current || { ...claim.data, amount: String(claim.data.amount) }); }, [claim.data]);
+  if ((claim.loading && !claim.data) || (!form && !claim.error)) return <Loading text="Loading claim…"/>;
   if (claim.error) return <LoadError {...claim} onRetry={claim.reload}/>;
   const row = claim.data;
   if (row.employee_subject !== claims.sub || !["Draft", "Rejected"].includes(row.status)) {
@@ -288,7 +289,7 @@ function ClaimDetail({ api, id, perms, claims, backTo }) {
     </div>}
 
     <div className="panel-heading"><div><h3>Supporting documents</h3><p>Document references in approved storage. This portal does not upload files yet; add the storage key of an already stored file.</p></div></div>
-    {documents.loading ? <Loading text="Loading documents…"/> : documents.error ? <LoadError {...documents} onRetry={documents.reload}/> :
+    {documents.loading && !documents.data ? <Loading text="Loading documents…"/> : documents.error ? <LoadError {...documents} onRetry={documents.reload}/> :
       <ul className="module-record-list">{(documents.data || []).map(d => <li key={d.id}><FileText size={15}/><span>{d.file_name}</span><small>{d.storage_reference}</small>
         {editable && perms.createClaims && <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => api(`${base}/attachments/${d.id}`, { method: "DELETE" }), "Document removed.")}>Remove</button>}</li>)}
         {!(documents.data || []).length && <li className="empty-state">No supporting documents recorded.</li>}</ul>}
@@ -299,7 +300,7 @@ function ClaimDetail({ api, id, perms, claims, backTo }) {
     </form>}
 
     <div className="panel-heading"><div><h3>Approval history</h3><p>From the audit log, oldest first.</p></div></div>
-    {history.loading ? <Loading text="Loading history…"/> : history.error ? <LoadError {...history} onRetry={history.reload}/> :
+    {history.loading && !history.data ? <Loading text="Loading history…"/> : history.error ? <LoadError {...history} onRetry={history.reload}/> :
       <ol className="workflow-steps">{(history.data || []).map(event => <li key={event.id}><b>{ACTION_LABELS[event.action] || event.action}{event.details?.status ? `: ${event.details.status}` : ""}</b><small> {event.actor_id} · {when(event.created_at)}</small></li>)}
         {!(history.data || []).length && <li className="empty-state">No history recorded.</li>}</ol>}
   </section>;
@@ -318,7 +319,7 @@ function ApprovalList({ api, claims, tab }) {
   const approved = useResource(api, `${WF}/expenses?status=Approved&limit=200`, tab === "history");
   const rejected = useResource(api, `${WF}/expenses?status=Rejected&limit=200`, tab === "history");
   const reimbursed = useResource(api, `${WF}/expenses?status=${encodeURIComponent("Reimbursement Recorded")}&limit=200`, tab === "history");
-  const loading = tab === "pending" ? pending.loading : approved.loading || rejected.loading || reimbursed.loading;
+  const loading = (tab === "pending" ? [pending] : [approved, rejected, reimbursed]).some(list => list.loading && !list.data);
   const failed = tab === "pending" ? (pending.error && pending) : [approved, rejected, reimbursed].find(r => r.error);
   const rows = tab === "pending"
     ? (pending.data || []).filter(r => r.employee_subject !== claims.sub)
@@ -354,7 +355,7 @@ function CustomerList({ api, perms }) {
     <div className="list-heading"><div><h2>Customers</h2><p>Customer records used for receivables. Only Active customers can be invoiced.</p></div>
       {perms.writeCustomers && <A to={`${WF_BASE}/customers/new`} className="btn btn-primary"><Plus size={15}/>Add customer</A>}</div>
     <div className="list-tools"><div className="search-box"><FileText size={16}/><input aria-label="Search customers" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search customers…"/></div><span>{rows.length} customers</span></div>
-    {list.loading ? <Loading text="Loading customers…"/> : list.error ? <LoadError {...list} onRetry={list.reload}/> :
+    {list.loading && !list.data ? <Loading text="Loading customers…"/> : list.error ? <LoadError {...list} onRetry={list.reload}/> :
       <div className="supplier-list">{rows.map(r => <A key={r.id} to={`${WF_BASE}/customers/${r.id}`} className="supplier-row"><span className="supplier-row-copy"><b>{r.legal_name}</b><small>{r.customer_code || r.email || "Customer record"}</small></span><span className={statusClass(r.status)}>{r.status}</span></A>)}
         {!rows.length && <div className="empty-state">No customers match this search.</div>}</div>}
   </section>;
@@ -402,7 +403,7 @@ function CustomerForm({ api, id }) {
   const [form, setForm] = useState(id ? null : {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { if (existing.data) setForm(Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, existing.data[k] || ""]))); }, [existing.data]);
+  useEffect(() => { if (existing.data) setForm(current => current || Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, existing.data[k] || ""]))); }, [existing.data]);
   if (id && existing.error) return <LoadError {...existing} onRetry={existing.reload}/>;
   if (!form) return <Loading text="Loading customer…"/>;
   const save = async event => {

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { Check } from "lucide-react";
 import { RecordSelect, useOptions } from "./RecordSelect.jsx";
 import { ProjectDetail, TaskDetail } from "./ProjectDetail.jsx";
 import { plusDays, today } from "./timeZones.js";
+import { PageSkeleton, RefreshButton } from "./ui.jsx";
 
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
 const cell = value => (value === null || value === undefined || value === "" ? "-" : String(value));
@@ -21,7 +22,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
   const permissions = permissionsOf(claims);
   const canProjects = connected && permissions.includes("delivery:project:read");
   const canTasks = connected && permissions.includes("delivery:task:read");
-  const [state, setState] = useState({ dashboard: null, projects: [], tasks: [], loading: false, error: "" });
+  const [state, setState] = useState({ dashboard: null, projects: [], tasks: [], loading: true, error: "" });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +53,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
   const set = (setter, key) => e => setter(v => ({ ...v, [key]: e.target.value }));
 
   if (!canProjects) return null;
+  if (state.loading && !state.dashboard) return <PageSkeleton label="Loading projects…"/>;
   const { dashboard, projects, tasks } = state;
   const visibleTasks = selected ? tasks.filter(t => t.project_id === selected) : tasks;
   const createProject = e => { e.preventDefault(); act(() => post(api, "/api/v1/delivery/projects", { ...project, due_date: project.due_date || null }), "Project created. A second person activates it."); };
@@ -72,7 +74,7 @@ export default function ProjectsPanel({ api, claims, connected }) {
     {notice && <div className="admin-success" role="status"><Check size={15} />{notice}</div>}
     {dashboard && <section className="panel list-panel" aria-label="Work dashboard">
       <div className="list-heading"><div><h2>Work dashboard</h2><p>Progress, workload and overdue work as of {dashboard.as_of}, limited to the projects you may see.</p></div>
-        <button className="btn btn-quiet" onClick={load} disabled={state.loading}><RefreshCw size={14} />Refresh</button></div>
+        <RefreshButton onClick={load} loading={state.loading}/></div>
       <div className="table-wrap"><table><thead><tr>{Object.keys(dashboard.task_status).map(s => <th key={s}>{s}</th>)}</tr></thead>
         <tbody><tr>{Object.values(dashboard.task_status).map((v, i) => <td key={i}>{v}</td>)}</tr></tbody></table></div>
       {Object.keys(dashboard.pending_approvals).length > 0 && <p>Pending approvals: {Object.entries(dashboard.pending_approvals).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ")}</p>}

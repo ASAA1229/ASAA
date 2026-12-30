@@ -98,3 +98,34 @@ test("the help, waiting and page lists are accessible dialogs", async ({ page })
   await page.getByRole("dialog").getByRole("button", { name: "Disputes" }).click();
   await expect(page.getByRole("heading", { name: "Disputes" })).toBeInViewport();
 });
+
+test("each page has its own address, Back returns to the one before, and nothing moves with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, "role-hr");
+  await open(page, "Recruitment");
+  await expect(page).toHaveURL(/\?page=recruitment$/);
+  await open(page, "People directory");
+  await expect(page).toHaveURL(/\?page=people-directory$/);
+  // Reduced motion shortens every movement to 0.01 ms instead of removing it, so new rows may still be listed for one frame.
+  const moving = await page.evaluate(() => document.getAnimations().map(item => ({ name: item.animationName || item.transitionProperty || "script", ms: item.effect.getComputedTiming().activeDuration })));
+  expect(moving.filter(item => item.ms > 1)).toEqual([]);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Recruitment" })).toBeVisible();
+});
+
+test("a page file that cannot be loaded says so and works again after Try again", async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: "block" }); // the request must reach the blocked route
+  const page = await context.newPage();
+  let blocked = true;
+  await page.route(/\/assets\/RegisterWorkspace-.*\.js/, route => blocked ? route.abort() : route.continue());
+  await signIn(page, "role-hr");
+  const entry = page.locator("nav .nav-item").filter({ has: page.getByText("Recruitment", { exact: true }) });
+  await entry.click();
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  blocked = false;
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "Recruitment" })).toBeVisible();
+  await context.close();
+});

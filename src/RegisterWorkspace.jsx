@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
-import { Check, FilePlus2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, FilePlus2, ShieldCheck } from "lucide-react";
 import { clockIn, deviceZone, instantAt, today } from "./timeZones.js";
 import ZoneSelect from "./ZoneSelect.jsx";
 import { day } from "./format.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 const STATUSES = ["Draft", "In Review", "Approved", "Retired"];
 
@@ -68,7 +69,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   const [active, setActive] = useState(typeKeys[0]);
   const [records, setRecords] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -94,7 +95,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     } catch (e) { setError(e.message || "The register could not be loaded."); }
     finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, active, statusFilter, query, readable.join("|")]);
+  }, [api, connected, active, statusFilter, query, readable.join("|")]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!typeKeys.includes(active)) setActive(typeKeys[0]); }, [typeKeys, active]);
 
@@ -141,7 +142,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   return <div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} keep every version, and a second person approves each one. They are records only: they do not enforce anything by themselves.</p></div>
       <div className="workforce-buttons">
-        <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</button>
+        <RefreshButton onClick={load} loading={loading}/>
         {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm(blankRecord(active))}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
       </div></div>
     {renewals && <section className="admin-records" aria-label="Upcoming renewals"><h3>Renewals due within 90 days (approved contracts)</h3>
@@ -162,7 +163,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
       <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : "Save draft"}</button></div>
     </form>}
 
-    {loading && !records.length ? <div className="admin-empty" role="status">Loading records...</div> : !records.length
+    {loading && !records.length ? <Skeleton label="Loading records..."/> : !records.length
       ? <div className="admin-empty"><FilePlus2 /><b>No {spec ? spec.plural.toLowerCase() : "records"} found</b><span>{statusFilter || query ? "Adjust the filters." : can(active, "write") ? "Use the New button above to add the first one." : "Records appear here once someone with the right role adds them."}</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Register records"><table className="people-table"><thead><tr><th>Code</th><th>Title</th><th>Rev.</th><th>Status</th><th>Owner</th><th>Review due</th><th>Actions</th></tr></thead><tbody>
         {records.map(r => <tr key={r.id} className={r.id === selectedId ? "selected" : ""}><td><b>{r.code}</b></td><td>{r.title}</td><td>{r.revision}</td>

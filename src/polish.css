@@ -1,0 +1,186 @@
+/* Loaded after styles.css: tighter spacing, loading placeholders and movement.
+   Movement uses opacity and transform only, lasts 120-220 ms, and is switched off at the end of this file for people who ask for less. */
+
+/* Local fonts stretched to the size of the web fonts, so text does not move when those arrive */
+@font-face{font-family:"DM Sans local";src:local("Arial"),local("Liberation Sans"),local("Helvetica");size-adjust:104.53%;ascent-override:94.9%;descent-override:29.66%;line-gap-override:0%}
+@font-face{font-family:"Manrope local";src:local("Arial"),local("Liberation Sans"),local("Helvetica");size-adjust:103.19%;ascent-override:103.31%;descent-override:29.07%;line-gap-override:0%}
+:root{--text-font:"DM Sans","DM Sans local",sans-serif;--display:"Manrope","Manrope local","DM Sans",sans-serif;--ease:cubic-bezier(.2,.7,.3,1)}
+
+/* ---------------------------------------------------------------- Space */
+.sidebar{padding:14px 12px 10px}
+.brand{padding:0 8px 14px}
+.brand-mark{width:32px;height:32px;font-size:20px}
+.sidebar-search{margin-bottom:10px}
+.nav-group{margin-bottom:8px}
+.nav-caption{padding-bottom:4px}
+.nav-item{min-height:34px;padding:6px 10px;margin:1px 0}
+.topbar{height:54px;padding:0 28px}
+.top-actions{gap:12px}
+.content{padding:18px 28px 28px}
+.content>*+*,.page>*+*{margin-top:14px}
+.page{min-width:0}
+.welcome-row{align-items:center;margin-bottom:0;gap:14px}
+.welcome-row>div:first-child{min-width:0}
+.welcome-row h1{font-size:24px;margin:0;letter-spacing:-.5px}
+.welcome-row .eyebrow{margin-bottom:3px}
+.welcome-row p{font-size:13px;margin-top:2px}
+.notice{margin:0}
+.preview-banner{margin-bottom:0;padding:8px 12px}
+.panel{padding:16px}
+.list-panel{padding:0 16px 16px}
+.list-panel>.list-heading{padding:14px 0 12px}
+.list-panel>.list-tools{margin-inline:-16px;padding:10px 16px}
+.list-panel>.notice,.list-panel>.module-status-strip{margin-bottom:12px}
+.list-tools+.list-tools{border-top:0}
+.panel-heading h2,.list-heading h2{margin-bottom:2px}
+.metric-grid,.dashboard-grid,.settings-grid,.admin-workspace,.people-workspace,.payroll-workspace,.workforce-module,.receivables-workspace,.procurement-workspace,.workforce-finance-workspace{gap:12px}
+.metric-grid{margin-bottom:12px}
+.procurement-workspace{margin-top:14px}
+.metric-card{min-height:0;padding:12px 14px}
+.metric-card strong{font-size:22px;margin:4px 0 0}
+.metric-top i{width:26px;height:26px}
+.cash-total{margin:12px 0;font-size:24px}
+.cash-total span{margin-top:2px}
+.action-grid{margin-top:12px;gap:8px}
+.action-grid button{padding:8px}
+.approvals-panel,.module-panel,.info-panel,.module-detail-panel{min-height:0}
+.attention-list,.module-list{margin-top:10px}
+.attention-item,.module-list button{padding:8px 0}
+.attention-copy small,.module-list small{margin-top:1px}
+.attention-list{grid-template-columns:minmax(0,1fr)} /* a long title is cut off instead of pushing the panel wider than the screen */
+.empty-state,.people-empty,.admin-empty,.supplier-empty,.queue-empty{min-height:0;padding:18px 14px;gap:5px}
+.empty-state{gap:8px}
+.supplier-summary,.procurement-summary,.workforce-summary{padding-bottom:12px}
+.supplier-summary>div,.procurement-summary>div,.workforce-summary>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 12px}
+.supplier-summary b,.procurement-summary b,.workforce-summary b{font-size:18px}
+.people-panel,.payroll-panel{padding:16px}
+.people-panel-heading,.payroll-heading{margin-bottom:12px}
+.people-panel-heading p,.payroll-heading p{margin-top:1px}
+.people-form,.payroll-form,.form-grid{padding:12px;margin:0 0 12px;gap:10px}
+.people-table th,.people-table td,.payroll-table th,.payroll-table td{padding:8px 10px}
+th{padding:9px 14px}
+td{padding:9px 14px}
+td small,.people-table td small{margin-top:1px}
+.data-line{padding:8px 0}
+.data-line ul{margin:0;padding:0;list-style:none}
+.admin-section-heading{margin:14px 0 10px;padding-top:12px}
+.admin-detail-grid{padding:0 0 12px}
+.workforce-record{padding:10px 0}
+.workforce-action{padding:10px;margin-top:8px}
+.receivable-invoice-head,.procurement-request-main{padding:10px 4px}
+.people-footnote,.payroll-boundary,.payroll-footnote{padding:0 4px}
+.module-tabbar{margin:0 0 12px}
+.module-tabbar button,.module-tabbar a{padding:9px 13px}
+.module-hero{padding:16px 18px}
+.workforce-fields>.btn,.supplier-form>.btn{align-self:end;justify-self:start} /* was stretched over half the page */
+.workforce-fields select{width:100%;padding:10px;border:1px solid var(--control);border-radius:8px}
+.ledger-workspace{display:grid;gap:12px;min-width:0}
+.ledger-workspace>*{margin:0}
+.ledger-workspace .workforce-fields{margin-bottom:12px}
+.list-panel>.field-help{margin-top:0;padding:0 0 10px}
+.info-panel .panel-heading{margin-bottom:8px}
+.people-panel .module-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 24px}
+.table-wrap td .btn,.people-table td .btn{min-height:32px;padding:5px 12px}
+.people-inline-actions{display:inline-flex;gap:0}
+.connect-layout{min-height:calc(100vh - 100px);padding:0 3vw}
+.connect-card{padding:22px 26px}
+.connect-card h1{margin:6px 0 4px;font-size:25px}
+.connect-card>p{margin-bottom:10px;line-height:1.5}
+.connect-card label{margin:10px 0 5px}
+.connect-card .btn-full{margin-top:10px}
+.connect-card textarea{min-height:0}
+.connect-security{margin-top:12px}
+.connect-foot{margin-top:12px;padding-top:10px}
+.refresh-btn{flex:none;margin-left:auto;align-self:flex-start}
+.list-heading>div:first-child,.panel-heading>div:first-child{min-width:0}
+.form-fold-toggle{display:none}
+
+/* ---------------------------------------------------------------- Loading */
+.skeleton{display:grid;gap:10px;padding:14px 0}
+.skeleton>i{display:block;height:34px;border-radius:8px}
+.skeleton>i:nth-of-type(3n){width:86%}
+.skeleton>i:nth-of-type(3n+2){width:94%}
+.page-skeleton{display:grid;gap:12px}
+.page-skeleton i{display:block;border-radius:12px;height:240px}
+.page-skeleton>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.page-skeleton>div>i{height:92px}
+.skeleton i,.page-skeleton i{background:#212939}
+/* Fast answers never show it: it appears after a moment, so nothing flashes. */
+.skeleton,.page-skeleton{animation:appear .2s .12s both,breathe 1.6s .4s ease-in-out infinite}
+.page-problem{display:grid;gap:8px;justify-items:start}
+.page-problem p{margin:0;color:var(--muted)}
+.page-problem>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.signing-in{min-height:60vh;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;color:var(--muted)}
+.signing-in b{color:var(--text);font-size:15px}
+.signing-in .brand-mark{width:52px;height:52px;border-radius:15px;font-size:32px;margin-bottom:6px;animation:breathe 1.6s ease-in-out infinite}
+#root>.signing-in{min-height:100vh}
+
+/* ---------------------------------------------------------------- Movement */
+@keyframes appear{from{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes breathe{50%{opacity:.55}}
+.modal-backdrop{animation:appear .14s ease-out}
+.modal{animation:rise .18s var(--ease)}
+.settings-card{animation:drop .14s var(--ease);transform-origin:top right}
+.toast{animation:rise .2s var(--ease)}
+.notice,.people-notice,.admin-success{animation:appear .18s ease-out}
+.nav-backdrop{animation:appear .16s ease-out}
+.admin-form,.receivable-form,.procurement-form,.workforce-form{animation:rise .16s var(--ease)}
+/* A record that is new in a list fades in; the ones that were there stay still. */
+tbody>tr,.supplier-row,.workforce-record,.procurement-request,.receivable-invoice,.admin-tree-row,.people-record-card,.attention-item{animation:appear .18s ease-out}
+.btn,.nav-item,.icon-btn,.metric-card,.quick-option,.outline-list button,.action-grid button{transition:background-color .12s,border-color .12s,color .12s,transform .12s var(--ease)}
+.btn:active:not(:disabled),.icon-btn:active:not(:disabled),.quick-option:active,.action-grid button:active,button.metric-card:active{transform:scale(.97)}
+.form-fold-toggle svg{transition:transform .16s var(--ease)}
+.form-fold[data-open=true] .form-fold-toggle svg{transform:rotate(180deg)}
+
+@media(max-width:1150px){.content{padding:16px 20px 24px}.topbar{padding:0 20px}}
+@media(max-width:800px){
+  .topbar{height:52px;padding:0 12px}
+  .top-actions{gap:4px}
+  .content{padding:12px 12px 24px}
+  .welcome-row{flex-direction:row;flex-wrap:wrap;gap:8px 12px}
+  .welcome-row>div:first-child{flex:1 1 auto;max-width:100%}
+  .welcome-row h1{font-size:21px}
+  .welcome-row p{display:none} /* the same words are under Help */
+  .welcome-actions{width:auto;gap:6px}
+  .welcome-actions .btn{flex:none;min-height:40px;padding:8px 12px}
+  .btn-compact>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .welcome-actions .btn-compact{min-width:40px;padding:8px}
+  .nav-item{min-height:42px}
+  .connect-layout{padding:0}
+  .connect-art{min-height:110px}
+  .connect-emblem{width:60px;height:60px;border-radius:18px;font-size:38px}
+  .orbit{width:110px;height:110px}
+  .orbit-two{width:150px;height:150px}
+  .connect-card{padding:16px}
+  .sidebar,.sidebar.sidebar-open{transition-duration:.2s;transition-timing-function:var(--ease)}
+}
+@media(max-width:700px){
+  .list-panel{padding:0 12px 12px}
+  .list-panel>.list-heading{padding:12px 0 10px;flex-wrap:nowrap}
+  .list-heading:has(>.btn),.list-heading:has(.receivable-actions){flex-wrap:wrap!important}
+  .list-panel>.list-tools{margin-inline:-12px;padding:10px 12px}
+  .people-panel,.payroll-panel,.panel:not(.list-panel){padding:12px}
+  .people-panel-heading,.payroll-heading{flex-wrap:nowrap;align-items:flex-start}
+  .people-heading-icon,.payroll-heading>span{display:none}
+  .form-fold-toggle{display:inline-flex;width:100%;margin-bottom:12px}
+  .form-fold-body>*{animation:rise .16s var(--ease)}
+  .form-fold[data-open=false]>.form-fold-body{display:none}
+  .page-skeleton>div{grid-template-columns:1fr 1fr}
+  .supplier-summary,.procurement-summary,.workforce-summary{gap:8px}
+  .procurement-request-icon,.workforce-record-icon{display:none}
+  .procurement-request-copy{flex-basis:100%} /* the title gets its own line; it was squeezed to one word per line */
+  .procurement-request-total{margin:0 auto 0 0}
+  table[data-stack] tr{padding:5px 12px;margin-bottom:8px}
+  table[data-stack] td{padding:3px 0}
+  table[data-stack] td[data-label]{min-height:26px}
+  table[data-stack] td[data-label]::before{top:3px}
+  table[data-stack] td .btn{min-height:40px}
+}
+@media(max-width:420px){.metric-card{min-height:0;padding:10px 12px}.metric-card strong{font-size:20px}.metric-top{font-size:12px}}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .btn:active:not(:disabled),.icon-btn:active:not(:disabled),.quick-option:active,.action-grid button:active,button.metric-card:active{transform:none}
+}
