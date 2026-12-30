@@ -7,15 +7,15 @@
 
 ## Testing status — 2026-12-30
 
-This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the release of 2026-12-30 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
+This is the current status. Older sections below are kept as history. Results come from the organization-wide test audit of 2026-12-29, the releases of 2026-12-30 and the CI runs named here. Feature counts come from [CAPABILITY-REGISTER.md](CAPABILITY-REGISTER.md); they were not recounted on 2026-12-29.
 
 | Measure | Result |
 |---|---|
-| Release on `main` | `072e60ad` (2026-12-30); later commits change documentation only |
+| Release on `main` | `cdc12b03` (2026-12-30); later commits change documentation only |
 | Live on | API on Render, web on Vercel |
-| Automated tests | API 991 passed, 29 skipped locally (most need PostgreSQL, which CI provides); web 176 passed; browser end-to-end 58 passed, 2 skipped; 0 failed |
+| Automated tests | In CI on the released commit: API 1,017 passed, 30 skipped; web 202 passed; browser end-to-end 150 passed, 33 skipped across Chromium, Firefox, WebKit and two phone profiles; 0 failed. The PostgreSQL job runs the API tests again: 1,030 passed, 17 skipped |
 | Coverage | API 90%, web 50% of statements (measured on 2026-12-29, before the newest features) |
-| CI | API quality 52601453947, PostgreSQL 52601453886, Web 52601453858: all passed |
+| CI | API quality 52625923061, PostgreSQL 52625923041, Web 52625922986: all passed |
 | Features | 41 implemented with passing tests, 37 partly built, 4 built but awaiting live verification, 40 not built (122 rows) |
 
 ### Finalised
@@ -59,12 +59,12 @@ On `main` as `072e60ad`. Tested with a local copy in a real browser (all 73 page
 - Calendar & meetings has a call planner, and meeting records store a start time, length and zone.
 - Links in organization invitation e-mails now complete sign-in to the right organization.
 
-### Pages by role, logins for new employees and company e-mail, not released
+### Pages by role, logins for new employees and company e-mail, released 2026-12-30
 
-Implemented and tested with a local copy in a real browser (each role opens every page of its menu at 1280 and 375 px, and one run from hiring to a manager's leave decision). The Auth0 part is tested against a fake Auth0 only; it has not been connected to the real one.
+On `main` as `cdc12b03`. Tested with a local copy in a real browser (each role opens every page of its menu at 1280 and 375 px, and one run from hiring to a manager's leave decision). On the live site, the portal loads without errors, the sign-in button reaches the identity provider, and the new endpoints refuse requests without a login. **Not yet tried signed in on the live site.** Automatic invitations are tested against a fake Auth0 only and are not connected to the real one.
 
 - The menu, the overview and the quick actions show only what the signed-in role includes. This is presentation: the API still checks every request. The preview without sign-in still shows everything.
-- Seven roles, defined in `asaa_identity/access_roles.py`: Employee, Manager, HR, Receivables, Payables, Finance, Approver. The roles of the same name in Auth0 have to be created or updated from that list.
+- Seven roles, defined in `asaa_identity/access_roles.py`: Employee, Manager, HR, Receivables, Payables, Finance, Approver. The eight Auth0 roles, Owner included, were created or updated from that list on 2026-12-30 and read back to confirm. People already signed in get the change at their next sign-in.
 - My work: own details, leave requests and balances. My team: direct reports (from the employment record) with leave, timesheet and expense decisions. HR permissions for leave cover everyone, so employees and managers have separate ones.
 - Logins & roles: HR asks for a login while adding an employee. The Employee role needs no approval; every other role and every role change needs the owner. Nobody decides about their own access, and the Owner role cannot be given out.
 - With Auth0 connected, invitations, role changes and the removal of leavers happen by themselves. **Off until the settings in `.env.example` are set**; until then approved requests wait.
@@ -74,6 +74,8 @@ Implemented and tested with a local copy in a real browser (each role opens ever
 ### Implemented, testing pending
 
 - Creating, approving and changing records while signed in to the live site.
+- The menu and pages of each role, signed in on the live site.
+- Automatic invitations against the real Auth0. Whether the current Auth0 plan allows the connection is not confirmed.
 - HR, payroll, supplier, receivables and reconciliation acceptance by the business owner.
 - An endurance (long-duration) load run.
 - The rows marked Needs Verification in the capability register.
