@@ -194,6 +194,8 @@ small{font-size:12px}
 .btn:disabled,.btn-primary:disabled,.icon-btn:disabled{opacity:.5;cursor:not-allowed}
 .btn-danger:hover{background:#c9301f!important}
 .icon-btn{min-width:32px;min-height:32px}
+/* Never the colours of the operating system: on Linux those have too little contrast. :where() lets every other rule win. */
+:where(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--surface);color:var(--text)}
 input:not([type=checkbox]):not([type=radio]),select,textarea{font-weight:400}
 .panel input:not([type=checkbox]):not([type=radio]),.panel select,.panel textarea,.people-panel input:not([type=checkbox]):not([type=radio]),.people-panel select,.people-panel textarea,.payroll-panel input:not([type=checkbox]):not([type=radio]),.payroll-panel select,.payroll-panel textarea,.record-form input,.record-form textarea,.connect-card input,.connect-card textarea,.field input:not([type=checkbox]),.field select{border-color:var(--control);min-height:44px;font-size:14px;font-weight:400;color:var(--text)}
 .people-field input:not([type=checkbox]),.people-field select,.payroll-field input,.payroll-field select,.field input:not([type=checkbox]),.field select{height:44px}
