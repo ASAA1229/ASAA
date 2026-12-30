@@ -48,6 +48,7 @@ SUBJECT_ATTRIBUTE = "asaa_subject"
 REFERENCE_ATTRIBUTE = "asaa_employee_reference"
 DISABLED_BY_ASAA_ATTRIBUTE = "asaa_disabled_by_asaa"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+# portfolio-* and templates-* belong to removed projects; a running realm may still hold those privileged groups.
 PROTECTED_GROUPS = ("asaa-administrators", "hr", "payroll", "finance", "managers", "auditors", "realm-management",
                     "jarvis-*", "portfolio-*", "templates-*")
 _REALM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")

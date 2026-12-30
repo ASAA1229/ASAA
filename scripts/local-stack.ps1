@@ -12,7 +12,6 @@ $rootPath = [IO.Path]::GetFullPath($Root)
 $projectsPath = Join-Path $rootPath 'projects'
 $statePath = Join-Path $rootPath '.local-stack'
 $stateFile = Join-Path $statePath 'processes.json'
-$templatesPath = Join-Path $projectsPath 'Templates'
 
 $services = @(
   @{
@@ -31,18 +30,6 @@ $services = @(
     Command = 'call npm.cmd start'
     Environment = @{ PORT = '3000' }
     HealthUrls = @('http://127.0.0.1:3000/api/status')
-  },
-  @{
-    Name = 'Templates'
-    Directory = 'Templates'
-    Command = 'call npm.cmd run dev'
-    Environment = @{
-      TEMPLATES_PG_PORT = '54339'
-      WEB_PORT = '5000'
-      WEB_ORIGIN = 'http://localhost:5000'
-      API_PROXY_TARGET = 'http://127.0.0.1:4000'
-    }
-    HealthUrls = @('http://127.0.0.1:5000/', 'http://127.0.0.1:4000/api/health/ready')
   }
 )
 
@@ -114,18 +101,6 @@ function Stop-TrackedProcesses {
   if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
     Remove-Item -LiteralPath $stateFile -Force
   }
-
-  if (Test-Path -LiteralPath (Join-Path $templatesPath 'scripts\local-db.mjs') -PathType Leaf) {
-    Push-Location $templatesPath
-    try {
-      & node scripts/local-db.mjs stop
-      if ($LASTEXITCODE -ne 0) {
-        throw 'Could not stop the Templates local PostgreSQL cluster.'
-      }
-    } finally {
-      Pop-Location
-    }
-  }
 }
 
 function Get-StackStatus {
@@ -190,26 +165,11 @@ function Start-Stack {
       if (-not $allHealthy) { break }
     }
     if ($allHealthy -and $entries.Count -eq $services.Count) {
-      Write-Output 'All three local applications are already healthy.'
+      Write-Output 'All local applications are already healthy.'
       Get-StackStatus
       return
     }
     Stop-TrackedProcesses
-  }
-
-  if (-not (Test-Path -LiteralPath (Join-Path $templatesPath 'scripts\local-db.mjs') -PathType Leaf)) {
-    throw 'Templates checkout is missing. Run ACTION=DEPLOY before START.'
-  }
-  Push-Location $templatesPath
-  try {
-    $env:TEMPLATES_PG_PORT = '54339'
-    & node scripts/local-db.mjs start
-    if ($LASTEXITCODE -ne 0) {
-      throw 'Templates PostgreSQL is not initialized. Run ACTION=DEPLOY to initialize it and apply migrations.'
-    }
-  } finally {
-    Remove-Item Env:TEMPLATES_PG_PORT -ErrorAction SilentlyContinue
-    Pop-Location
   }
 
   New-Item -ItemType Directory -Force -Path $statePath | Out-Null
@@ -249,13 +209,12 @@ function Start-Stack {
   Write-Output 'Local development URLs:'
   Write-Output '  ASAA:      http://127.0.0.1:5173/  (API http://127.0.0.1:8001/docs)'
   Write-Output '  JARVIS:    http://127.0.0.1:3000/'
-  Write-Output '  Templates: http://127.0.0.1:5000/  (API http://127.0.0.1:4000)'
 }
 
 switch ($Action) {
   'Stop' {
     Stop-TrackedProcesses
-    Write-Output 'Local applications and the Templates PostgreSQL cluster are stopped; database files are preserved.'
+    Write-Output 'Local applications are stopped.'
   }
   'Status' {
     Get-StackStatus

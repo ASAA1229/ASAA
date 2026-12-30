@@ -56,7 +56,7 @@ def test_no_configured_producers_means_nobody_can_write(client, monkeypatch):
 
 @pytest.mark.parametrize("patch", [
     {"source": "jarvis"}, {"project": "JARVIS"}, {"type": "jarvis.task.completed"}, {"type": "ci.build.completed"},
-    {"source": "templates2"},
+    {"source": "configuration2"},
 ])
 def test_envelope_must_match_the_producer_mapping(client, patch):
     response = client.post(URL, json=envelope(**patch))
@@ -68,7 +68,7 @@ def test_each_producer_can_only_speak_for_itself(client):
     as_producer(client, "jarvis-events")
     assert client.post(URL, json=jarvis_envelope(severity="info")).status_code == 201
     assert client.post(URL, json=envelope()).json()["detail"]["code"] == "producer_mismatch"
-    as_producer(client, "templates-events")
+    as_producer(client, "configuration-events")
     assert client.post(URL, json=envelope()).status_code == 201
     assert client.post(URL, json=jarvis_envelope(severity="info")).json()["detail"]["code"] == "producer_mismatch"
 

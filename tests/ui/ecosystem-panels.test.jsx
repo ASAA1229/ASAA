@@ -17,8 +17,8 @@ const status = {
   services: [
     { service: "asaa-api", project: "ASAA", status: "ok", version: "0.4.0", commit: null, checkedAt: "2026-11-18T10:00:00.000Z" },
     { service: "jarvis", project: "JARVIS", status: "unreachable", version: null, commit: null, checkedAt: "2026-11-18T10:00:00.000Z", detail: "no response" },
-    { service: "templates-api", project: "TEMPLATES", status: "degraded", version: "1.2.3", commit: "abcdef1", checkedAt: "2026-11-18T10:00:00.000Z" },
-    { service: "templates-web", project: "TEMPLATES", status: "not-probed", version: null, commit: null, checkedAt: "2026-11-18T10:00:00.000Z" },
+    { service: "config-server", project: "CONFIGURATION", status: "degraded", version: "1.2.3", commit: "abcdef1", checkedAt: "2026-11-18T10:00:00.000Z" },
+    { service: "asaa-portal", project: "ASAA", status: "not-probed", version: null, commit: null, checkedAt: "2026-11-18T10:00:00.000Z" },
   ],
 };
 
@@ -58,7 +58,7 @@ describe("EcosystemStatusPanel", () => {
 });
 
 describe("IntegrationEventsPanel", () => {
-  const event = { id: "e1", occurred_at: "2026-11-18T10:00:00Z", source: "templates-api", type: "templates.generation.completed", project: "TEMPLATES", severity: "info", subject: "generation/abc", data: { payloadMarker: "zz-payload-marker" } };
+  const event = { id: "e1", occurred_at: "2026-11-18T10:00:00Z", source: "configuration", type: "configuration.policy.checked", project: "CONFIGURATION", severity: "info", subject: "policy/abc", data: { payloadMarker: "zz-payload-marker" } };
 
   it("is hidden without integration:event:read", () => {
     const api = router({ "GET /api/v1/integration/events": [event] });
@@ -70,8 +70,8 @@ describe("IntegrationEventsPanel", () => {
   it("lists events without payloads, passes filters and pagination to the API and has no axe violations", async () => {
     const api = router({ "GET /api/v1/integration/events": [event] });
     const { container } = render(<IntegrationEventsPanel api={api} claims={claims("integration:event:read")} connected />);
-    expect(await screen.findByText("templates.generation.completed")).toBeInTheDocument();
-    expect(screen.getByText("generation/abc")).toBeInTheDocument();
+    expect(await screen.findByText("configuration.policy.checked")).toBeInTheDocument();
+    expect(screen.getByText("policy/abc")).toBeInTheDocument();
     expect(screen.queryByText(/zz-payload-marker/)).toBeNull();
     await userEvent.type(screen.getByLabelText("Source"), "jarvis");
     await userEvent.selectOptions(screen.getByLabelText("Severity"), "critical");
