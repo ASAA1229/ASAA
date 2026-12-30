@@ -27,7 +27,6 @@ function Messages({ error, notice }) {
 }
 
 /** "ar_receipt_allocations" -> "receipt allocations"; "outstanding_by_currency" -> "Outstanding by currency" */
-const sourceName = table => table.replace(/^(ar|ap|hr|dlv|att|work)_/, "").replaceAll("_", " ");
 const label = key => { const text = key.replaceAll("_", " "); return text.charAt(0).toUpperCase() + text.slice(1); };
 /** Leave out groups that hold nothing, such as a register without records. */
 const filled = value => Object.entries(value).filter(([, item]) => item === null || typeof item !== "object" || Object.keys(item).length > 0);
@@ -184,7 +183,7 @@ export function ReportsWorkspace({ api, connected, name = "Reports & dashboards"
     <Messages error={error} />
     {data && <small className="field-help">Generated {stamp(data.generated_at)}. {data.currency_note}</small>}
     {loading && !data ? <div className="admin-empty" role="status">Loading report...</div> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>Your role does not include the records these reports are made from.</span></div>
-      : <div className="settings-grid">{sections.map(([key, section]) => <section className="panel info-panel" key={key} aria-label={section.label}><div className="panel-heading"><div><h2>{section.label}</h2><p>From {section.sources.map(sourceName).join(", ")}</p></div></div>
+      : <div className="settings-grid">{sections.map(([key, section]) => <section className="panel info-panel" key={key} aria-label={section.label}><div className="panel-heading"><div><h2>{section.label}</h2><p>Source: {section.sources.join(", ")}</p></div></div>
         {Object.entries(section.data).map(([metric, value]) => Array.isArray(value) ? <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value.length ? <ul>{value.map((item, i) => <li key={i}>{Object.values(item).join(" - ")}</li>)}</ul> : "none"}</b></div>
           : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value === null || value === undefined ? "not available (not configured)" : typeof value === "object" ? (filled(value).length ? filled(value).map(([k, v]) => `${k.replaceAll("_", " ")}: ${v !== null && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
   </section></div></Gate>;
@@ -199,7 +198,7 @@ const OPERATIONAL_REPORTS = [
 
 function OperationalReportCard({ api, report }) {
   const { data, loading, error, reload } = useLoader(() => api(report.path), [report.path]);
-  return <section className="panel info-panel" aria-label={report.title}><div className="panel-heading"><div><h2>{report.title}</h2><p>{data ? `Generated ${stamp(data.generated_at)} from ${data.sources.map(sourceName).join(", ")}` : "Read-only report"}</p></div>
+  return <section className="panel info-panel" aria-label={report.title}><div className="panel-heading"><div><h2>{report.title}</h2><p>{data ? `Generated ${stamp(data.generated_at)} from ${data.sources.join(", ")}` : "Read-only report"}</p></div>
     <button className="btn btn-quiet" onClick={reload} disabled={loading} aria-label={`Refresh ${report.title}`}><RefreshCw size={14} /></button></div>
     <Messages error={error} />
     {loading && !data ? <div role="status">Loading...</div> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{label(metric)}</span>

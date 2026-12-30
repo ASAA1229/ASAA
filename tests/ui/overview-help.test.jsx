@@ -133,6 +133,18 @@ describe("overview, bell and help", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Disputes" })).toHaveFocus());
   });
 
+  it("makes a wide table reachable with the keyboard and names it", async () => {
+    await signIn(["ar:invoice:read", "ar:receipt:read", "ar:credit:read", "ar:debit:read", "ar:dispute:read"]);
+    await userEvent.click(within(document.querySelector("nav")).getByRole("button", { name: "AR · Receivables" }));
+    await screen.findByRole("button", { name: "On this page" });
+    const main = document.getElementById("main-content");
+    const panel = document.createElement("section");
+    panel.innerHTML = "<h2>Ages</h2><div class='table-wrap'><table><thead><tr><th>Currency</th></tr></thead><tbody><tr><td>INR</td></tr></tbody></table></div>";
+    main.append(panel);
+    await waitFor(() => expect(screen.getByRole("group", { name: "Ages, table" })).toHaveAttribute("tabindex", "0"));
+    panel.remove();
+  });
+
   it("says when no page matches the search", async () => {
     await signIn(["hr:self:read"]);
     await userEvent.type(screen.getByRole("textbox", { name: "Find a module" }), "zzz");
