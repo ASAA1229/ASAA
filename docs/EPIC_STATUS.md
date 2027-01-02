@@ -57,3 +57,12 @@ No epic acceptance threshold crossed; overall remains **55.0%** (ASAA-EPIC-01 th
 - Issue #65 — enterprise platform expansion; baseline inventory, capability mapping, shared contracts and regression coverage remain the tracked work. No epic acceptance or progress increase is inferred from open PRs.
 
 **Status interpretation:** Open pull requests are proposed work, not merged implementation. No epic state, completion score or release state is upgraded by this sync alone. Preserve existing feature and test evidence; re-evaluate each epic only when its acceptance criteria have new merged and verified evidence.
+
+## Organization-wide epic and pending-work sync — 2027-01-02
+
+**Latest observed main commit:** recorded in the repository project-status document.  
+**Review basis:** GitHub default-branch commit history, open pull requests and open issues queried 2027-01-02.
+
+ASAA latest main commit 50af0133. PRs #115, #114 and #113 remain open against `new`; issue #65 tracks enterprise inventory, shared contracts and regression acceptance.
+
+**Evidence rule:** No epic score or state is changed by an open PR, a planned task or a code-only merge. Retain each acceptance item until the required tests, runtime/business validation and owner approval are evidenced.
