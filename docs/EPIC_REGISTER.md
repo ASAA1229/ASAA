@@ -48,3 +48,10 @@ Use the five evidence states in PROJECT_STATUS.md. A passing sub-suite does not 
 
 - ASAA-EPIC-01: SSO issuer handling fixed for trailing slashes (PR #59). State unchanged.
 - ASAA-EPIC-05: Render free-tier blueprint and start script merged (PRs #55, #62); retention test made clock-independent (PR #58). Push CI on `08781dc` passed (50388516545, 50388516832, 50388516630). No hosted deployment evidenced. State unchanged.
+
+
+## Organization-wide scope and evidence sync — 2027-01-02
+
+Latest main evidence head observed: 50af0133. Open PRs #115/#114/#113 remain proposals; enterprise capability baseline and shared-contract acceptance tracked by issue #65.
+
+Review date: 2027-01-02. Open pull requests remain proposed work until merged and verified. Epic state, completion and release readiness remain evidence-gated.
