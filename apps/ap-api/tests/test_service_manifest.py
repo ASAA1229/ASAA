@@ -38,6 +38,8 @@ def test_manifest_contains_no_secret_material(client, monkeypatch):
 
 
 def test_manifest_commit_only_accepts_hex_sha(client, monkeypatch):
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+
     class S:
         environment = "test"
         build_commit = "4419B25"
@@ -45,6 +47,24 @@ def test_manifest_commit_only_accepts_hex_sha(client, monkeypatch):
     assert client.get("/.well-known/asaa-service").json()["commit"] == "4419b25"
     S.build_commit = "not a sha; drop table"
     assert client.get("/.well-known/asaa-service").json()["commit"] is None
+
+
+def test_manifest_reports_the_render_commit_when_no_build_commit_is_set(client, monkeypatch):
+    class S:
+        environment = "test"
+        build_commit = None
+    monkeypatch.setattr(manifest_module, "get_settings", lambda: S)
+    sha = "0878934a" * 5
+    monkeypatch.setenv("RENDER_GIT_COMMIT", sha)
+    body = client.get("/.well-known/asaa-service").json()
+    assert body["commit"] == sha
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(body)
+    S.build_commit = "4419b25"  # the release pipeline's own value wins
+    assert client.get("/.well-known/asaa-service").json()["commit"] == "4419b25"
+    S.build_commit = None
+    for malformed in ("", "main", "abc", sha + "0", sha + " x"):
+        monkeypatch.setenv("RENDER_GIT_COMMIT", malformed)
+        assert client.get("/.well-known/asaa-service").json()["commit"] is None
 
 
 def test_manifest_reports_database_down_without_failing(client, monkeypatch):
