@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPBearer, OAuth2AuthorizationCodeBearer
 
 from asaa_ap.config import get_settings
+from asaa_ap.rate_limits import limit_caller
 
 _auth_log = logging.getLogger("asaa.auth")
 
@@ -49,7 +50,7 @@ def authorization_header(request: Request, _declared=Security(bearer_scheme)) ->
     return request.headers.get("authorization")
 
 
-def get_principal(authorization: Annotated[str | None, Depends(authorization_header)] = None) -> Principal:
+def get_principal(authorization: Annotated[str | None, Depends(authorization_header)] = None, request: Request = None) -> Principal:
     settings = get_settings()
     if not (settings.jwt_public_key or settings.jwt_jwks_url) or not settings.jwt_issuer or not settings.jwt_audience:
         raise HTTPException(status_code=503, detail="Identity verification is not configured")
@@ -92,6 +93,8 @@ def get_principal(authorization: Annotated[str | None, Depends(authorization_hea
     if not isinstance(permissions, list) or not all(isinstance(p, str) for p in permissions):
         raise HTTPException(status_code=401, detail="Invalid permission claims")
     azp = claims.get("azp")
+    if request is not None:  # None when called directly, outside a request
+        limit_caller(request, str(claims["org_id"]), str(claims["sub"]))
     return Principal(str(claims["sub"]), str(claims["org_id"]), frozenset(permissions), azp if isinstance(azp, str) and azp else None)
 
 

@@ -8,7 +8,7 @@ prints latency percentiles, throughput and error rate. Nothing external is conta
 
   python scripts/load_test.py --concurrency 20 --duration 20
   python scripts/load_test.py --database-url postgresql+psycopg://user:pw@127.0.0.1:55432/asaa_load --workers 2
-  python scripts/load_test.py --base-url https://staging.example --token-file token.txt   (existing deployment; no spawn)
+  python scripts/load_test.py --base-url https://staging.example --token-file token.txt   (existing deployment; no spawn; its request limits per person apply)
 
 Results measure THIS machine and database only. They are not production capacity evidence.
 Exit status is 1 if the error rate or --p95-budget-ms budget is exceeded.
@@ -153,7 +153,10 @@ def spawn_api(database_url: str | None, workers: int, tmp: Path, migrate_url: st
     port = free_port()
     url = database_url or f"sqlite:///{(tmp / 'load.db').as_posix()}"
     env = {**os.environ, "ASAA_AP_DATABASE_URL": url, "ASAA_AP_ENVIRONMENT": "test", "ASAA_AP_JWT_PUBLIC_KEY": public,
-           "ASAA_AP_JWT_ISSUER": ISSUER, "ASAA_AP_JWT_AUDIENCE": AUDIENCE, "ASAA_AP_LOG_LEVEL": "WARNING"}
+           "ASAA_AP_JWT_ISSUER": ISSUER, "ASAA_AP_JWT_AUDIENCE": AUDIENCE, "ASAA_AP_LOG_LEVEL": "WARNING",
+           # One user sends the whole load, so the per-person limits are raised here; otherwise they would be measured instead of the API.
+           "ASAA_AP_RATE_LIMIT_READS_PER_MINUTE": "1000000", "ASAA_AP_RATE_LIMIT_READS_BURST": "1000000",
+           "ASAA_AP_RATE_LIMIT_CHANGES_PER_MINUTE": "1000000", "ASAA_AP_RATE_LIMIT_CHANGES_BURST": "1000000"}
     migrate_env = {**env, "ASAA_AP_DATABASE_URL": migrate_url} if migrate_url else env
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=migrate_env, check=True, capture_output=True)
     process = subprocess.Popen([sys.executable, "-m", "uvicorn", "asaa_ap.main:app", "--host", "127.0.0.1", "--port", str(port),

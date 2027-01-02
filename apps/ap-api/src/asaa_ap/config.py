@@ -105,6 +105,14 @@ class Settings(BaseSettings):
     # subjects (JSON list). Delivery goes through the notification outbox using the channel below.
     integration_critical_recipients: list[str] = []
     integration_critical_channel: str = "email"
+    # Request limits per API process (asaa_ap/rate_limits.py). Per signed-in person and area of the API: a steady rate and a short burst.
+    rate_limit_reads_per_minute: int = Field(default=600, ge=1, le=1_000_000)
+    rate_limit_reads_burst: int = Field(default=200, ge=1, le=1_000_000)
+    rate_limit_changes_per_minute: int = Field(default=120, ge=1, le=1_000_000)
+    rate_limit_changes_burst: int = Field(default=60, ge=1, le=1_000_000)
+    # Per network address, for calls without a valid sign-in.
+    rate_limit_anonymous_per_minute: int = Field(default=120, ge=1, le=1_000_000)
+    rate_limit_anonymous_burst: int = Field(default=60, ge=1, le=1_000_000)
     # Event producers keyed by token azp (client id), JSON, e.g.
     # {"jarvis-events":{"source":"jarvis","project":"JARVIS","typePrefix":"jarvis."}}. A token whose azp is not listed cannot write events.
     integration_producers: dict[str, ProducerMapping] = {}

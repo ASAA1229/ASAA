@@ -7,7 +7,7 @@ from asaa_ap.main import app
 
 PUBLIC = {"/health", "/ready", "/metrics", "/.well-known/asaa-service", "/api/v1/me"}  # /metrics is bearer-token protected; /me only needs an authenticated principal
 # Authenticated-only routes that are scoped to the caller's own token subject or filter their sections by the caller's permissions.
-SELF_SCOPED = {"/api/v1/notifications/preferences/me", "/api/v1/reports/summary"}
+SELF_SCOPED = {"/api/v1/notifications/preferences/me", "/api/v1/reports/summary", "/api/v1/privacy/notice", "/api/v1/privacy/notice/accept"}
 # Registers use a per-register permission factory (needs()) resolved from the path.
 PER_REGISTER = "/api/v1/registers"
 # Mutating routes whose audit record is written by the service layer they call (suppliers, AR, identity sync processing, notification processing).

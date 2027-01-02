@@ -334,3 +334,6 @@ ul.help-text{padding-left:20px;display:grid;gap:6px}
 .settings-card>button{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--text);font-size:14px;text-align:left}
 .settings-card>button:hover,.settings-card>button:focus-visible{background:#252c39}
 @media(max-width:800px){.settings-card>button{min-height:44px}}
+/* privacy notice */
+.privacy-text{white-space:pre-line;overflow-wrap:anywhere;max-height:min(52vh,520px);overflow:auto;margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:10px;font-size:14px;line-height:1.55}
+.people-field.wide{flex-basis:100%}

@@ -20,7 +20,8 @@ const chunks = {
   expenses: createChunk(() => import("./WorkforceFinanceModule.jsx")), operations: createChunk(() => import("./OperationsPanels.jsx")),
   platform: createChunk(() => import("./PlatformWorkspaces.jsx")), projects: createChunk(() => import("./ProjectsWorkspace.jsx")),
   ledger: createChunk(() => import("./LedgerWorkspace.jsx")), meetings: createChunk(() => import("./MeetingPlanner.jsx")),
-  access: createChunk(() => import("./AccessWorkspace.jsx")), mine: createChunk(() => import("./MyWorkspaces.jsx"))
+  access: createChunk(() => import("./AccessWorkspace.jsx")), mine: createChunk(() => import("./MyWorkspaces.jsx")),
+  privacy: createChunk(() => import("./PrivacyWorkspace.jsx"))
 };
 const people = [chunks.people], admin = [chunks.administration], platform = [chunks.platform], operations = [chunks.operations];
 const PAGE_CHUNKS = {
@@ -33,7 +34,7 @@ const PAGE_CHUNKS = {
   "Reports & dashboards": [chunks.platform, chunks.operations], "Accounting & reconciliation": [chunks.platform, chunks.ledger],
   "Budgets & forecasting": platform, "Financial reporting": platform, "Cash flow & treasury": platform, "Payroll accounting": platform, "Backup & recovery": platform,
   "Audit trail": platform, "Notifications & reminders": platform, "Governance": platform, "Integrations & connectors": platform,
-  "Calendar & meetings": [chunks.meetings], "Logins & roles": [chunks.access], "My work": [chunks.mine], "My team": [chunks.mine]
+  "Calendar & meetings": [chunks.meetings], "Logins & roles": [chunks.access], "My work": [chunks.mine], "My team": [chunks.mine], "Privacy & data retention": [chunks.privacy]
 };
 export const chunksFor = page => [...new Set([...(PAGE_CHUNKS[page] || []), ...(REGISTER_WORKSPACES[page] ? [chunks.register] : [])])];
 
@@ -54,7 +55,7 @@ export function preloadWhenIdle(pages) {
 const view = (chunk, name = "default") => function LazyView(props) { const View = chunk.module?.[name]; return View ? <View {...props}/> : null; };
 export const AdministrationWorkspace = view(chunks.administration), PeopleWorkspace = view(chunks.people), PayrollWorkspace = view(chunks.payroll), RegisterWorkspace = view(chunks.register);
 export const ReceivablesWorkspace = view(chunks.receivables), SupplierWorkspace = view(chunks.suppliers), ProcurementWorkspace = view(chunks.procurement), WorkforceFinanceWorkspace = view(chunks.timesheets);
-export const WorkforceFinanceModule = view(chunks.expenses), ProjectsPanel = view(chunks.projects), LedgerPanel = view(chunks.ledger), MeetingPlanner = view(chunks.meetings), AccessWorkspace = view(chunks.access);
+export const WorkforceFinanceModule = view(chunks.expenses), ProjectsPanel = view(chunks.projects), LedgerPanel = view(chunks.ledger), MeetingPlanner = view(chunks.meetings), AccessWorkspace = view(chunks.access), PrivacyWorkspace = view(chunks.privacy);
 export const MyTeamWorkspace = view(chunks.mine, "MyTeamWorkspace"), MyWorkWorkspace = view(chunks.mine, "MyWorkWorkspace");
 export const AnalyticsPanel = view(chunks.operations, "AnalyticsPanel"), AttendancePanel = view(chunks.operations, "AttendancePanel"), DeliveryPanel = view(chunks.operations, "DeliveryPanel"),
   PayablesPanel = view(chunks.operations, "PayablesPanel"), ReceivablesAdjustmentsPanel = view(chunks.operations, "ReceivablesAdjustmentsPanel"), ReceivablesControlsPanel = view(chunks.operations, "ReceivablesControlsPanel");

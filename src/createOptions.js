@@ -64,6 +64,7 @@ const FORMS = [
   { key: "access-assignment", label: "Access assignment", hint: "Give a person a role", needs: ["authorization:assignment:create", "authorization:role:read"], on: ["Identity & access"], form: "Access assignment" },
   { key: "access-review", label: "Access review", hint: "Check who can do what", needs: ["identity:access-review:create"], on: ["Access reviews"], also: ["Identity & access"], form: "Access review" },
   { key: "domain", label: "Master data domain", hint: "Name the owner of a kind of data", needs: ["masterdata:domain:write"], on: ["Master data"], form: "Master data domain" },
+  { key: "privacy-request", label: "Personal-data request", hint: "Copy, correction or erasure for one person", needs: ["privacy:request:read", "privacy:request:write"], on: ["Privacy & data retention"], form: "Personal-data request" },
   { key: "message", label: "Notification", hint: "Send a message from a template", needs: ["notification:outbox:read", "notification:send"], on: ["Notifications & reminders"], form: "Queue a notification" },
   { key: "message-template", label: "Notification template", hint: "Wording for a message", needs: ["notification:template:read", "notification:template:write"], on: ["Notifications & reminders"], form: "New notification template" }
 ];

@@ -26,6 +26,7 @@ from asaa_ap.config import get_settings
 from asaa_ap.database import SessionLocal, engine
 from asaa_ap.security import Principal, get_principal
 from asaa_ap.hardening import HardeningMiddleware, UnhandledErrorMiddleware
+from asaa_ap.rate_limits import AnonymousLimitMiddleware
 from asaa_ap.observability import RequestContextMiddleware, configure_logging, metrics
 from asaa_governance.api import router as master_data_router
 from asaa_governance.authority import router as governance_router
@@ -54,6 +55,7 @@ from asaa_identity.access import router as access_router
 from asaa_identity.email_domain import router as email_domain_router
 from asaa_identity.provider import resolve_provider
 from asaa_people.self_service import router as self_service_router
+from asaa_privacy.api import router as privacy_router
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -77,9 +79,10 @@ async def lifespan(_app):
 app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan,
               docs_url=None if _production else "/docs", redoc_url=None if _production else "/redoc",
               openapi_url=None if _production else "/openapi.json", swagger_ui_init_oauth=_docs_oauth)
-# Middleware runs outermost-last-added: RequestContext -> CORS -> Hardening -> UnhandledError -> routes. CORS wraps every reply the
+# Middleware runs outermost-last-added: RequestContext -> CORS -> Hardening -> UnhandledError -> AnonymousLimit -> routes. CORS wraps every reply the
 # API itself produces (including the 413 body-limit reply and unhandled-error 500s), so a browser sees the real status instead of a
 # CORS failure. Origins are an explicit list (wildcards are refused in staging/production by config); bearer tokens, not cookies.
+app.add_middleware(AnonymousLimitMiddleware)
 app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(HardeningMiddleware)
 app.add_middleware(
@@ -88,7 +91,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Correlation-ID", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 app.add_middleware(RequestContextMiddleware)
 app.include_router(ap_router)
@@ -131,6 +134,7 @@ app.include_router(integration_events_router)
 app.include_router(ecosystem_router)
 app.include_router(banking_router)
 app.include_router(ledger_router)
+app.include_router(privacy_router)
 if settings.notification_provider == "memory" and settings.environment != "production":
     register_notification_provider("memory", InMemoryNotificationProvider)
 register_configured_providers(settings)
