@@ -3,6 +3,7 @@ import { Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { RecordSelect, employeeName, nameOf, useOptions } from "./RecordSelect.jsx";
 import RegisterWorkspace from "./RegisterWorkspace.jsx";
 import { useCreateRequest } from "./useCreateRequest.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 // Empty forms, shared by the buttons on the page and "Create new".
 const BLANK = {
@@ -32,7 +33,7 @@ const label = key => { const text = key.replaceAll("_", " "); return text.charAt
 const filled = value => Object.entries(value).filter(([, item]) => item === null || typeof item !== "object" || Object.keys(item).length > 0);
 
 function useLoader(fn, deps) {
-  const [state, setState] = useState({ data: null, loading: false, error: "" });
+  const [state, setState] = useState({ data: null, loading: true, error: "" });
   const load = useCallback(async () => {
     setState(s => ({ ...s, loading: true, error: "" }));
     try { setState({ data: await fn(), loading: false, error: "" }); }
@@ -51,17 +52,17 @@ export function AuditTrailWorkspace({ api, claims, connected }) {
   const [open, setOpen] = useState("");
   const size = 25;
   const qs = useMemo(() => new URLSearchParams({ limit: String(size), offset: String(page * size), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) }).toString(), [filters, page]);
-  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api(`/api/v1/ap/audit-events?${qs}`) : Promise.resolve([])), [connected, allowed, qs]);
+  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api(`/api/v1/ap/audit-events?${qs}`) : Promise.resolve([])), [api, connected, allowed, qs]);
   const rows = Array.isArray(data) ? data : [];
   const set = key => e => { setFilters(f => ({ ...f, [key]: e.target.value })); setPage(0); };
   return <Gate connected={connected} allowed={allowed} name="Audit trail" permission="audit:read"><div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>Audit trail</h2><p>Append-only application events for your organization: who did what, to which record, with what outcome. Read-only.</p></div>
-      <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={reload} loading={loading}/></div>
     <Messages error={error} />
     <div className="list-tools"><label>Action starts with<input value={filters.action} onChange={set("action")} placeholder="supplier." /></label>
       <label>Actor<input value={filters.actor_id} onChange={set("actor_id")} /></label><label>Entity type<input value={filters.entity_type} onChange={set("entity_type")} placeholder="register:policy" /></label>
       <label>Outcome<select value={filters.outcome} onChange={set("outcome")}><option value="">Any</option><option>success</option><option>failure</option></select></label></div>
-    {loading && !rows.length ? <div className="admin-empty" role="status">Loading audit events...</div> : !rows.length ? <div className="admin-empty"><b>No audit events match</b><span>Adjust the filters.</span></div>
+    {loading && !rows.length ? <Skeleton label="Loading audit events..."/> : !rows.length ? <div className="admin-empty"><b>No audit events match</b><span>Adjust the filters.</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Audit events"><table className="people-table"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Outcome</th><th>Details</th></tr></thead><tbody>
         {rows.map(r => <><tr key={r.id}><td>{stamp(r.created_at)}</td><td>{r.actor_id}</td><td>{r.action}</td><td>{r.entity_type}</td><td>{r.outcome}</td>
           <td><button className="btn btn-quiet" aria-expanded={open === r.id} aria-label={`Details for ${r.action} ${r.id}`} onClick={() => setOpen(open === r.id ? "" : r.id)}>{open === r.id ? "Hide" : "Show"}</button></td></tr>
@@ -87,9 +88,9 @@ export function NotificationsWorkspace({ api, claims, connected }) {
     "message-template": () => { setTab("Templates"); setForm(BLANK.template); }
   });
   const outbox = useLoader(() => (connected && can("notification:outbox:read")
-    ? Promise.all([api(`/api/v1/notifications/messages${statusFilter ? `?status=${statusFilter}` : ""}`), api("/api/v1/notifications/status")]) : Promise.resolve(null)), [connected, statusFilter, tab]);
-  const templates = useLoader(() => (connected && can("notification:template:read") ? api("/api/v1/notifications/templates") : Promise.resolve([])), [connected, tab]);
-  const prefs = useLoader(() => (connected ? api("/api/v1/notifications/preferences/me") : Promise.resolve({})), [connected, tab]);
+    ? Promise.all([api(`/api/v1/notifications/messages${statusFilter ? `?status=${statusFilter}` : ""}`), api("/api/v1/notifications/status")]) : Promise.resolve(null)), [api, connected, statusFilter, tab]);
+  const templates = useLoader(() => (connected && can("notification:template:read") ? api("/api/v1/notifications/templates") : Promise.resolve([])), [api, connected, tab]);
+  const prefs = useLoader(() => (connected ? api("/api/v1/notifications/preferences/me") : Promise.resolve({})), [api, connected, tab]);
   const run = async (fn, message) => { setActionError(""); setNotice(""); try { await fn(); setNotice(message); setForm(null); outbox.reload(); templates.reload(); prefs.reload(); } catch (e) { setActionError(e.message || "The change could not be saved."); } };
   const [messages, status] = outbox.data || [[], null];
   return <Gate connected={connected} allowed name="Notifications & reminders" permission="notification:outbox:read"><div className="admin-workspace"><section className="panel list-panel">
@@ -108,7 +109,7 @@ export function NotificationsWorkspace({ api, claims, connected }) {
         <label>Channel<select value={send.channel} onChange={e => setSend({ ...send, channel: e.target.value })}>{["email", "sms", "chat", "in_app"].map(c => <option key={c}>{c}</option>)}</select></label>
         <label>Variables (name=value, comma separated)<input value={send.variables} onChange={e => setSend({ ...send, variables: e.target.value })} placeholder="item=Invoice 42" /></label>
         <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setSend(null)}>Cancel</button><button className="btn btn-primary">Queue message</button></div></form>}
-      {outbox.loading && !messages.length ? <div className="admin-empty" role="status">Loading messages...</div> : !messages.length ? <div className="admin-empty"><b>No messages</b><span>Messages appear when domain events use a template.</span></div>
+      {outbox.loading && !messages.length ? <Skeleton label="Loading messages..."/> : !messages.length ? <div className="admin-empty"><b>No messages</b><span>Messages appear when domain events use a template.</span></div>
         : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Notification messages"><table className="people-table"><thead><tr><th>Created</th><th>To</th><th>Template</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Actions</th></tr></thead><tbody>
           {messages.map(m => <tr key={m.id}><td>{stamp(m.created_at)}</td><td>{m.recipient_subject}</td><td>{m.template_code}</td><td>{m.status}</td><td>{m.attempts}/{m.max_attempts}</td><td>{m.last_error || "-"}</td>
             <td>{m.status === "DeadLetter" && can("notification:process") && <button className="btn btn-quiet" aria-label={`Retry message ${m.id}`} onClick={() => run(() => api(`/api/v1/notifications/messages/${m.id}/retry`, { method: "POST" }), "Message queued for retry.")}>Retry</button>}</td></tr>)}</tbody></table></div>}</>)}
@@ -145,8 +146,8 @@ export function GovernanceWorkspace({ api, claims, connected }) {
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
-  const delegations = useLoader(() => (connected && can("governance:delegation:read") ? api("/api/v1/governance/delegations") : Promise.resolve([])), [connected, tab]);
-  const decisions = useLoader(() => (connected && can("governance:decision:read") ? api("/api/v1/governance/decisions") : Promise.resolve([])), [connected, tab]);
+  const delegations = useLoader(() => (connected && can("governance:delegation:read") ? api("/api/v1/governance/delegations") : Promise.resolve([])), [api, connected, tab]);
+  const decisions = useLoader(() => (connected && can("governance:decision:read") ? api("/api/v1/governance/decisions") : Promise.resolve([])), [api, connected, tab]);
   const run = async (path, body, message) => { setActionError(""); setNotice(""); try { await api(path, { method: "POST", body: JSON.stringify(body) }); setNotice(message); setForm(null); setReason(""); delegations.reload(); decisions.reload(); } catch (e) { setActionError(e.message || "The change could not be saved."); } };
   const readAllowed = can("governance:delegation:read") || can("governance:decision:read");
   const rows = tab === "Delegations" ? delegations.data || [] : decisions.data || [];
@@ -161,7 +162,7 @@ export function GovernanceWorkspace({ api, claims, connected }) {
     {form && <form className="admin-form" aria-label={`New ${tab === "Delegations" ? "delegation" : "decision"}`} onSubmit={e => { e.preventDefault(); const body = tab === "Delegations" ? { ...form, effective_from: isoFromLocal(form.effective_from), effective_to: isoFromLocal(form.effective_to) } : form; run(base, body, "Created for independent review."); }}>
       {Object.keys(form).map(k => <label key={k}>{k.replaceAll("_", " ")}<input required type={k.startsWith("effective") ? "datetime-local" : "text"} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>)}
       <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary">Save</button></div></form>}
-    {(tab === "Delegations" ? delegations : decisions).loading && !rows.length ? <div className="admin-empty" role="status">Loading...</div> : !rows.length ? <div className="admin-empty"><b>No {tab.toLowerCase()} registered</b><span>Records appear here once created.</span></div>
+    {(tab === "Delegations" ? delegations : decisions).loading && !rows.length ? <Skeleton label="Loading..."/> : !rows.length ? <div className="admin-empty"><b>No {tab.toLowerCase()} registered</b><span>Records appear here once created.</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label={`${tab} register`}><table className="people-table"><thead><tr>{tab === "Delegations" ? <><th>Delegator</th><th>Delegate</th><th>Scope</th><th>Action</th><th>Window</th></> : <><th>Title</th><th>Type</th><th>Decision maker</th><th>Scope</th></>}<th>Status</th><th>Actions</th></tr></thead><tbody>
         {rows.map(r => <tr key={r.id}>{tab === "Delegations" ? <><td>{r.delegator_subject}</td><td>{r.delegate_subject}</td><td>{r.scope_code}</td><td>{r.action_code}</td><td>{stamp(r.effective_from)} - {stamp(r.effective_to)}</td></> : <><td>{r.title}</td><td>{r.decision_type}</td><td>{r.decision_maker_subject}</td><td>{r.scope_reference}</td></>}
           <td>{r.status}{r.effective_now ? " (in force)" : ""}</td>
@@ -175,14 +176,14 @@ export function GovernanceWorkspace({ api, claims, connected }) {
 
 /* ------------------------------------------------------------------ Reports (read-only aggregates) */
 export function ReportsWorkspace({ api, connected, name = "Reports & dashboards", only }) {
-  const { data, loading, error, reload } = useLoader(() => (connected ? api("/api/v1/reports/summary") : Promise.resolve(null)), [connected]);
+  const { data, loading, error, reload } = useLoader(() => (connected ? api("/api/v1/reports/summary") : Promise.resolve(null)), [api, connected]);
   const sections = Object.entries(data?.sections || {}).filter(([key]) => !only || only.includes(key));
   return <Gate connected={connected} allowed name={name} permission="read access to the source records"><div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>{name}</h2><p>Read-only aggregates computed from existing records you are allowed to read. Amounts are per currency and are never converted.</p></div>
-      <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={reload} loading={loading}/></div>
     <Messages error={error} />
     {data && <small className="field-help">Generated {stamp(data.generated_at)}. {data.currency_note}</small>}
-    {loading && !data ? <div className="admin-empty" role="status">Loading report...</div> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>Your role does not include the records these reports are made from.</span></div>
+    {loading && !data ? <Skeleton label="Loading report..."/> : !sections.length ? <div className="admin-empty"><b>No report sections available</b><span>Your role does not include the records these reports are made from.</span></div>
       : <div className="settings-grid">{sections.map(([key, section]) => <section className="panel info-panel" key={key} aria-label={section.label}><div className="panel-heading"><div><h2>{section.label}</h2><p>Source: {section.sources.join(", ")}</p></div></div>
         {Object.entries(section.data).map(([metric, value]) => Array.isArray(value) ? <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value.length ? <ul>{value.map((item, i) => <li key={i}>{Object.values(item).join(" - ")}</li>)}</ul> : "none"}</b></div>
           : <div className="data-line" key={metric}><span>{label(metric)}</span><b>{value === null || value === undefined ? "not available (not configured)" : typeof value === "object" ? (filled(value).length ? filled(value).map(([k, v]) => `${k.replaceAll("_", " ")}: ${v !== null && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>)}</div>}
@@ -197,11 +198,11 @@ const OPERATIONAL_REPORTS = [
 ];
 
 function OperationalReportCard({ api, report }) {
-  const { data, loading, error, reload } = useLoader(() => api(report.path), [report.path]);
+  const { data, loading, error, reload } = useLoader(() => api(report.path), [api, report.path]);
   return <section className="panel info-panel" aria-label={report.title}><div className="panel-heading"><div><h2>{report.title}</h2><p>{data ? `Generated ${stamp(data.generated_at)} from ${data.sources.join(", ")}` : "Read-only report"}</p></div>
     <button className="btn btn-quiet" onClick={reload} disabled={loading} aria-label={`Refresh ${report.title}`}><RefreshCw size={14} /></button></div>
     <Messages error={error} />
-    {loading && !data ? <div role="status">Loading...</div> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{label(metric)}</span>
+    {loading && !data ? <Skeleton rows={3}/> : data && Object.entries(data.data).map(([metric, value]) => <div className="data-line" key={metric}><span>{label(metric)}</span>
       <b>{Array.isArray(value) ? (value.length ? value.map(v => Object.values(v).join(" ")).join(" | ") : "none") : value !== null && typeof value === "object" ? (Object.keys(value).length ? Object.entries(value).map(([k, v]) => `${k}: ${v}`).join(" · ") : "none") : String(value)}</b></div>)}</section>;
 }
 
@@ -216,17 +217,17 @@ export function OperationalReportsPanel({ api, claims, connected }) {
 /* ------------------------------------------------------------------ Backup & recovery */
 export function BackupRecoveryWorkspace({ api, claims, connected }) {
   const allowed = permissionsOf(claims).includes("ops:backup:read");
-  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/operations/backup-status") : Promise.resolve(null)), [connected, allowed]);
+  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/operations/backup-status") : Promise.resolve(null)), [api, connected, allowed]);
   const canDeployment = permissionsOf(claims).includes("ops:status:read");
-  const deployment = useLoader(() => (connected && canDeployment ? api("/api/v1/operations/deployment") : Promise.resolve(null)), [connected, canDeployment]);
-  const platform = useLoader(() => (connected && canDeployment ? api("/api/v1/operations/status") : Promise.resolve(null)), [connected, canDeployment]);
+  const deployment = useLoader(() => (connected && canDeployment ? api("/api/v1/operations/deployment") : Promise.resolve(null)), [api, connected, canDeployment]);
+  const platform = useLoader(() => (connected && canDeployment ? api("/api/v1/operations/status") : Promise.resolve(null)), [api, connected, canDeployment]);
   return <><div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>Backup &amp; recovery</h2><p>Freshness of the scheduled encrypted backup, the latest restore test and the recovery plans. RPO and RTO are owner-configured values; when unset they show as not configured and nothing is judged. A backup counts only once a restore has been demonstrated.</p></div>
-      <button className="btn btn-quiet" onClick={reload} disabled={loading || !allowed}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={reload} loading={loading} disabled={!allowed}/></div>
     <Messages error={error} />
     {!connected ? <div className="admin-empty"><ShieldCheck /><b>Connect an authorized identity session</b><span>Backup status is not available in unauthenticated preview mode.</span></div>
       : !allowed ? <div className="admin-empty"><b>Backup status not granted</b><span>Your role does not include this. If you need it, ask the owner. Permission: ops:backup:read.</span></div>
-      : loading && !data ? <div className="admin-empty" role="status">Loading backup status...</div>
+      : loading && !data ? <Skeleton label="Loading backup status..."/>
       : data && <div className="settings-grid" aria-label="Backup status">
         <section className="panel info-panel"><div className="panel-heading"><div><h2>Latest backup</h2><p>{data.configured ? "Read from the scheduler status file" : "Not configured"}</p></div></div>
           <div className="data-line"><span>Healthy</span><b>{data.ok ? "Yes" : "No"}</b></div>
@@ -264,7 +265,7 @@ export function LeavePolicyPanel({ api, claims, connected }) {
   useCreateRequest({ "leave-policy": () => setForm(BLANK.leavePolicy) });
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
-  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/hr/leave-policies") : Promise.resolve([])), [connected, allowed]);
+  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/hr/leave-policies") : Promise.resolve([])), [api, connected, allowed]);
   const run = async (path, method, body, message) => {
     setActionError(""); setNotice("");
     try { await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setNotice(message); setForm(null); reload(); }
@@ -286,7 +287,7 @@ export function LeavePolicyPanel({ api, claims, connected }) {
         <label className="admin-checkbox"><input type="checkbox" checked={form.holidays} onChange={e => setForm({ ...form, holidays: e.target.checked })} />Skip non-optional organization holidays</label></>}
       <label>Accrual<select value={form.accrual} onChange={e => setForm({ ...form, accrual: e.target.value })}><option value="annual">Full entitlement up front</option><option value="monthly">Monthly (one twelfth at the start of each month)</option></select></label>
       <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary">Save policy</button></div></form>}
-    {loading && !rows.length ? <div className="admin-empty" role="status">Loading policies...</div> : !rows.length ? <div className="admin-empty"><b>No leave policy configured</b><span>Balances show no entitlement until a policy exists.</span></div>
+    {loading && !rows.length ? <Skeleton label="Loading policies..."/> : !rows.length ? <div className="admin-empty"><b>No leave policy configured</b><span>Balances show no entitlement until a policy exists.</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Leave policies"><table className="people-table"><thead><tr><th>Category</th><th>Entitlement</th><th>Carry-over</th><th>Enforced</th><th>Counting</th><th>Accrual</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         {rows.map(p => <tr key={p.leave_category}><td>{p.leave_category}</td><td>{p.annual_entitlement_days}</td><td>{p.carry_over_days}</td><td>{p.enforce_balance && p.owner_approved ? "Yes" : "No"}</td><td>{p.count_mode}</td><td>{p.accrual_mode}</td><td>{p.owner_approved ? "Approved" : "Pending owner policy"}</td>
           <td>{!p.owner_approved && can("hr:leave:policy:approve") && <button className="btn btn-quiet" aria-label={`Approve policy ${p.leave_category}`} onClick={() => run(`/api/v1/hr/leave-policies/${encodeURIComponent(p.leave_category)}/approve`, "POST", null, "Policy approved.")}>Approve</button>}</td></tr>)}</tbody></table></div>}
@@ -298,14 +299,14 @@ const STATUS_LABEL = { ok: "OK", degraded: "Degraded", down: "Down", unreachable
 
 export function EcosystemStatusPanel({ api, claims, connected }) {
   const allowed = permissionsOf(claims).includes("ops:ecosystem:read");
-  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/operations/ecosystem") : Promise.resolve(null)), [connected, allowed]);
+  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api("/api/v1/operations/ecosystem") : Promise.resolve(null)), [api, connected, allowed]);
   if (!connected || !allowed) return null;
   const services = Array.isArray(data?.services) ? data.services : [];
   return <section className="panel list-panel" aria-label="Ecosystem status"><div className="list-heading"><div><h2>Ecosystem status</h2>
     <p>Live self-reported status of the connected ASAA projects. An offline project never affects ASAA; it simply shows as unreachable.</p></div>
-    <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
+    <RefreshButton onClick={reload} loading={loading}/></div>
     <Messages error={error} />
-    {loading && !data ? <div className="admin-empty" role="status">Checking ecosystem services...</div>
+    {loading && !data ? <Skeleton label="Checking ecosystem services..."/>
       : data && data.registry && data.registry.loaded === false ? <div className="admin-empty"><b>Ecosystem registry not available</b><span>{data.registry.reason}</span></div>
       : !services.length ? <div className="admin-empty"><b>No ecosystem services registered</b></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Ecosystem services"><table className="people-table"><thead><tr><th>Service</th><th>Project</th><th>Status</th><th>Version</th><th>Commit</th><th>Checked</th></tr></thead><tbody>
@@ -320,19 +321,19 @@ export function IntegrationEventsPanel({ api, claims, connected }) {
   const [page, setPage] = useState(0);
   const size = 25;
   const qs = useMemo(() => new URLSearchParams({ limit: String(size), offset: String(page * size), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) }).toString(), [filters, page]);
-  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api(`/api/v1/integration/events?${qs}`) : Promise.resolve([])), [connected, allowed, qs]);
+  const { data, loading, error, reload } = useLoader(() => (connected && allowed ? api(`/api/v1/integration/events?${qs}`) : Promise.resolve([])), [api, connected, allowed, qs]);
   if (!connected || !allowed) return null;
   const rows = Array.isArray(data) ? data : [];
   const set = key => e => { setFilters(f => ({ ...f, [key]: e.target.value })); setPage(0); };
   return <section className="panel list-panel" aria-label="Integration events"><div className="list-heading"><div><h2>Integration events</h2>
     <p>Events received from connected projects (read-only). Payloads are never shown here.</p></div>
-    <button className="btn btn-quiet" onClick={reload} disabled={loading}><RefreshCw size={14} />Refresh</button></div>
+    <RefreshButton onClick={reload} loading={loading}/></div>
     <Messages error={error} />
     <div className="list-tools"><label>Source<input value={filters.source} onChange={set("source")} placeholder="jarvis" /></label>
       <label>Type<input value={filters.type} onChange={set("type")} placeholder="jarvis.task.completed" /></label>
       <label>Project<select value={filters.project} onChange={set("project")}><option value="">Any</option><option>ASAA</option><option>JARVIS</option><option>CONFIGURATION</option><option>CLOUD</option></select></label>
       <label>Severity<select value={filters.severity} onChange={set("severity")}><option value="">Any</option><option>info</option><option>warning</option><option>critical</option></select></label></div>
-    {loading && !rows.length ? <div className="admin-empty" role="status">Loading integration events...</div> : !rows.length ? <div className="admin-empty"><b>No integration events match</b><span>Connected projects have not sent matching events yet.</span></div>
+    {loading && !rows.length ? <Skeleton label="Loading integration events..."/> : !rows.length ? <div className="admin-empty"><b>No integration events match</b><span>Connected projects have not sent matching events yet.</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Integration events table"><table className="people-table"><thead><tr><th>Occurred</th><th>Source</th><th>Type</th><th>Project</th><th>Severity</th><th>Subject</th></tr></thead><tbody>
         {rows.map(r => <tr key={r.id}><td>{stamp(r.occurred_at)}</td><td>{r.source}</td><td>{r.type}</td><td>{r.project}</td><td>{r.severity}</td><td>{r.subject || "-"}</td></tr>)}
       </tbody></table></div>}
@@ -355,7 +356,7 @@ export function IdentitySyncPanel({ api, claims, connected }) {
   const [adoption, setAdoption] = useState({ employee_id: "", provider_username: "", reason: "" });
   const [reviewReason, setReviewReason] = useState("");
   const state = useLoader(() => (connected && allowed ? Promise.all([api("/api/v1/identity-sync/status"), api("/api/v1/identity-sync/jobs"), api("/api/v1/identity-sync/links"),
-    can("identity:adoption:read") ? api("/api/v1/identity-sync/adoptions") : Promise.resolve([])]) : Promise.resolve(null)), [connected, allowed]);
+    can("identity:adoption:read") ? api("/api/v1/identity-sync/adoptions") : Promise.resolve([])]) : Promise.resolve(null)), [api, connected, allowed]);
   const [status, jobs, links, adoptions] = state.data || [null, [], [], []];
   const run = async (path, method, body, message, after) => {
     setActionError(""); setNotice("");
@@ -365,7 +366,7 @@ export function IdentitySyncPanel({ api, claims, connected }) {
   if (!connected || !allowed) return null;
   return <div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>Identity lifecycle sync</h2><p>Joiner, mover and leaver provisioning to the identity provider, with retry, drift reconciliation and maker-checker adoption of existing accounts. A link or job never changes an application permission.</p></div>
-      <button className="btn btn-quiet" onClick={state.reload} disabled={state.loading}><RefreshCw size={14} />Refresh</button></div>
+      <RefreshButton onClick={state.reload} loading={state.loading}/></div>
     <Messages error={actionError || state.error} notice={notice} />
     {status && <div className="module-status-strip" aria-label="Sync summary"><span><b>{status.pending}</b> pending</span><span><b>{status.succeeded}</b> succeeded</span><span><b>{status.dead_letter}</b> dead letter</span><span><b>{status.not_found}</b> not found</span><span><b>{status.stale_pending}</b> stale</span>{status.alert && <span role="status"><b>Attention needed</b></span>}</div>}
     <div className="list-tools">

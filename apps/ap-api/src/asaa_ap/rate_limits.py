@@ -2,8 +2,9 @@
 
   * Signed-in calls: one allowance per person and area of the API (/api/v1/<area>), separate for reading and changing. get_principal() takes the
     token, so every route that needs a sign-in is covered, including ones added later, and nobody can use up someone else's allowance.
-  * Calls without a valid sign-in: one allowance per network address, counted when the answer is 401, and on the public service manifest.
-    Behind a proxy that hides the caller, many people share one address. A person with a valid sign-in is therefore never refused by this limit.
+  * Calls without any sign-in: one allowance per network address, counted when the answer is 401, and on the public service manifest.
+    Behind a proxy that hides the caller, many people share one address. So a valid sign-in is never refused by this limit, and a refused one
+    (expired, for example) keeps its 401 and uses nothing up: the portal needs the 401 to send the person back to the sign-in.
   * /health and /ready are not limited: the host and the uptime monitor depend on them.
   * Event ingest keeps its own allowance per producer (asaa_integration/events.py).
 
@@ -76,7 +77,7 @@ def limit_caller(request: Request, organization_id: str, subject: str) -> None:
 
 
 class AnonymousLimitMiddleware:
-    """Turns a 401 into 429 once an address has been refused too often, and limits the public service manifest."""
+    """Turns the 401 of calls without an Authorization header into 429 once an address sent too many, and limits the public service manifest."""
 
     def __init__(self, app):
         self.app = app
@@ -90,11 +91,12 @@ class AnonymousLimitMiddleware:
             if wait is not None:
                 await self._reject(send, wait)
                 return
+        signed_in = any(name == b"authorization" for name, _ in scope["headers"])
         rejected = False
 
         async def send_wrapper(message):
             nonlocal rejected
-            if message["type"] == "http.response.start" and message["status"] == 401:
+            if message["type"] == "http.response.start" and message["status"] == 401 and not signed_in:
                 wait = self._take(scope)
                 if wait is not None:
                     rejected = True

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCreateRequest } from "./useCreateRequest.js";
-import { Check, FilePlus2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, FilePlus2, ShieldCheck } from "lucide-react";
 import { clockIn, deviceZone, instantAt, today } from "./timeZones.js";
 import ZoneSelect from "./ZoneSelect.jsx";
 import { day } from "./format.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 const STATUSES = ["Draft", "In Review", "Approved", "Retired"];
 
@@ -68,13 +69,13 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   const [active, setActive] = useState(typeKeys[0]);
   const [records, setRecords] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [form, setForm] = useState(null); // { mode: "create" | "edit", base, values }
+  const [form, setForm] = useState(null); // { mode: "create" | "edit", base, values }, and for an edit the record as it was opened: { id, code, version }
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -94,7 +95,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     } catch (e) { setError(e.message || "The register could not be loaded."); }
     finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, active, statusFilter, query, readable.join("|")]);
+  }, [api, connected, active, statusFilter, query, readable.join("|")]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!typeKeys.includes(active)) setActive(typeKeys[0]); }, [typeKeys, active]);
 
@@ -127,7 +128,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     if (form.mode === "create") {
       run(`/api/v1/registers/${active}`, "POST", { code: base.code, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, `${spec.label} created as Draft.`);
     } else {
-      run(`/api/v1/registers/${active}/${selected.id}`, "PATCH", { expected_version: selected.version, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, "Draft updated.");
+      run(`/api/v1/registers/${active}/${form.id}`, "PATCH", { expected_version: form.version, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, "Draft updated.");
     }
   };
 
@@ -141,7 +142,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   return <div className="admin-workspace"><section className="panel list-panel">
     <div className="list-heading"><div><h2>{name}</h2><p>{spec ? spec.plural : "Governed records"} keep every version, and a second person approves each one. They are records only: they do not enforce anything by themselves.</p></div>
       <div className="workforce-buttons">
-        <button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</button>
+        <RefreshButton onClick={load} loading={loading}/>
         {spec && can(active, "write") && <button className="btn btn-primary" onClick={() => setForm(blankRecord(active))}><FilePlus2 size={14} />New {lowerFirst(spec.label)}</button>}
       </div></div>
     {renewals && <section className="admin-records" aria-label="Upcoming renewals"><h3>Renewals due within 90 days (approved contracts)</h3>
@@ -155,14 +156,14 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
       <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All</option>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></label></div>
 
     {form && spec && <form className="admin-form" onSubmit={submitForm} aria-label={form.mode === "create" ? `New ${spec.label}` : `Edit ${spec.label}`}>
-      <h3>{form.mode === "create" ? `New ${lowerFirst(spec.label)}` : `Edit draft ${selected?.code}`}</h3>
+      <h3>{form.mode === "create" ? `New ${lowerFirst(spec.label)}` : `Edit draft ${form.code}`}</h3>
       {form.mode === "create" && baseField("code", "Code", "text", true)}
       {baseField("title", "Title", "text", true)}{baseField("summary", "Summary")}{baseField("review_due", "Review due", "date")}
       {spec.fields.map(f => <FieldInput key={f.name} field={f} value={form.values[f.name]} onChange={v => setForm(cur => ({ ...cur, values: { ...cur.values, [f.name]: v } }))} />)}
       <div className="modal-actions"><button type="button" className="btn btn-quiet" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : "Save draft"}</button></div>
     </form>}
 
-    {loading && !records.length ? <div className="admin-empty" role="status">Loading records...</div> : !records.length
+    {loading && !records.length ? <Skeleton label="Loading records..."/> : !records.length
       ? <div className="admin-empty"><FilePlus2 /><b>No {spec ? spec.plural.toLowerCase() : "records"} found</b><span>{statusFilter || query ? "Adjust the filters." : can(active, "write") ? "Use the New button above to add the first one." : "Records appear here once someone with the right role adds them."}</span></div>
       : <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Register records"><table className="people-table"><thead><tr><th>Code</th><th>Title</th><th>Rev.</th><th>Status</th><th>Owner</th><th>Review due</th><th>Actions</th></tr></thead><tbody>
         {records.map(r => <tr key={r.id} className={r.id === selectedId ? "selected" : ""}><td><b>{r.code}</b></td><td>{r.title}</td><td>{r.revision}</td>
@@ -177,7 +178,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
         {startHere(selected.data) && <div><dt>Starts in your time zone</dt><dd>{startHere(selected.data)}</dd></div>}
         <div><dt>Created by</dt><dd>{selected.created_by}</dd></div><div><dt>Reviewed by</dt><dd>{selected.reviewed_by || "-"}</dd></div>{selected.review_reason && <div><dt>Review note</dt><dd>{selected.review_reason}</dd></div>}</dl>
       <div className="admin-review-controls">
-        {selected.status === "Draft" && can(active, "write") && <><button className="btn btn-quiet" onClick={() => setForm({ mode: "edit", base: { title: selected.title, summary: selected.summary || "", review_due: selected.review_due || "" }, values: fromRecordData(spec, selected.data) })}>Edit draft</button>
+        {selected.status === "Draft" && can(active, "write") && <><button className="btn btn-quiet" onClick={() => setForm({ mode: "edit", id: selected.id, code: selected.code, version: selected.version, base: { title: selected.title, summary: selected.summary || "", review_due: selected.review_due || "" }, values: fromRecordData(spec, selected.data) })}>Edit draft</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => action("submit", {}, "Submitted for independent review.")}>Submit for review</button></>}
         {selected.status === "In Review" && can(active, "review") && <>
           <label>Review reason<input value={reason} onChange={e => setReason(e.target.value)} placeholder="At least 3 characters" /></label>

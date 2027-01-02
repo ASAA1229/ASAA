@@ -39,13 +39,14 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
       .filter(Boolean).join(" ").toLowerCase().includes(query.toLowerCase())
   ), [suppliers, query]);
 
+  const [openedVersion, setOpenedVersion] = useState(null); // of the supplier being edited; Refresh may bring a newer one
   const openCreate = () => {
     setSelectedId(""); setCreating(true); setEditing(true); setError(""); setNotice(""); setReason("");
     setForm(Object.fromEntries(fields.map(([key]) => [key, ""])));
   };
   const openEdit = row => {
     if (!row) return;
-    setCreating(false); setEditing(true); setError(""); setNotice("");
+    setCreating(false); setEditing(true); setError(""); setNotice(""); setOpenedVersion(row.version);
     setForm(Object.fromEntries(fields.map(([key]) => [key, row[key] || ""])));
   };
   const routedMode = route?.mode, routedId = route?.id || "";
@@ -53,7 +54,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
   useEffect(() => {
     if (!onNavigate) return;
     if (routedMode === "new") { openCreate(); return; }
-    setSelectedId(routedId); setDupes(null);
+    setSelectedId(routedId); setDupes(null); setReason("");
     if (routedMode === "edit" && routedRow) openEdit(routedRow);
     else { setEditing(false); setCreating(false); }
   // openCreate/openEdit only set state; re-run when the URL (or the loaded record) changes.
@@ -68,7 +69,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
   };
   const select = id => {
     if (onNavigate) { onNavigate(id, "detail"); return; }
-    setSelectedId(id); setEditing(false); setCreating(false); setError(""); setNotice("");
+    setSelectedId(id); setEditing(false); setCreating(false); setError(""); setNotice(""); setReason("");
   };
   const checkDuplicates = async () => {
     const legal = (form.legal_name || "").trim();
@@ -86,7 +87,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       const payload = Object.fromEntries(fields.map(([key]) => [key, form[key]?.trim() || null]));
-      if (!creating) payload.expected_version = selected.version;
+      if (!creating) payload.expected_version = openedVersion;
       await api(creating ? "/api/v1/ap/suppliers" : `/api/v1/ap/suppliers/${selected.id}`, {
         method: creating ? "POST" : "PATCH", body: JSON.stringify(payload)
       });
@@ -137,7 +138,7 @@ export default function SupplierWorkspace({ suppliers = [], api, claims = {}, on
         </div>
         <div className="supplier-detail">
           {editing && (creating || selected) ? <form className="supplier-form" onSubmit={save}>
-            <div className="supplier-detail-heading"><div><h3>{creating ? "New supplier" : "Edit supplier"}</h3><p>{creating ? "New suppliers begin in Draft." : `Record version ${selected.version}`}</p></div><button type="button" className="icon-btn" onClick={closeEdit} aria-label="Close editor"><X size={17}/></button></div>
+            <div className="supplier-detail-heading"><div><h3>{creating ? "New supplier" : "Edit supplier"}</h3><p>{creating ? "New suppliers begin in Draft." : `Record version ${openedVersion}`}</p></div><button type="button" className="icon-btn" onClick={closeEdit} aria-label="Close editor"><X size={17}/></button></div>
             {fields.map(([key, label, type, required]) => <label key={key}>{label}<input type={type} required={required} value={form[key] || ""} onChange={e => setField(key, e.target.value)}/></label>)}
             {creating && <div className="form-actions"><button type="button" className="btn btn-quiet" onClick={checkDuplicates}>Check for duplicates</button>
               {dupes && (dupes.length ? <ul role="status">{dupes.map(d => <li key={d.id}>{d.legal_name} ({d.supplier_code || d.status}) matches on {d.matched_on.join(", ")}</li>)}</ul> : <small role="status">No existing supplier matches.</small>)}</div>}

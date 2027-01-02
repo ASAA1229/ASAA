@@ -1,8 +1,9 @@
 // "Logins & roles": give an employee a sign-in and a role, approve the ones that need it, and prepare the company e-mail domain.
 import { useCallback, useEffect, useState } from "react";
-import { AtSign, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
+import { AtSign, KeyRound, ShieldCheck } from "lucide-react";
 import { RecordSelect, employeeName, useOptions } from "./RecordSelect.jsx";
 import { has } from "./pageAccess.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 const when = value => (value ? new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const badge = value => "status status-" + String(value || "unknown").toLowerCase().replaceAll(" ", "-");
@@ -52,7 +53,7 @@ export default function AccessWorkspace({ api, claims, onChanged }) {
 
   return <div className="people-workspace">
     <section className="people-panel"><Heading icon={KeyRound} title="Give someone a login" text="Pick the employee and a role. The role decides which pages they see.">
-      <button className="btn btn-quiet heading-action" onClick={load} disabled={state.loading}><RefreshCw size={14}/>Refresh</button></Heading>
+      <RefreshButton onClick={load} loading={state.loading}/></Heading>
       {state.error && <div className="people-notice error" role="alert">{state.error}</div>}{state.notice && <div className="people-notice success" role="status">{state.notice}</div>}
       {!state.loading && !data.automation && data.roles.length > 0 && <div className="people-notice"><ShieldCheck size={16}/><span><b>Automatic invitations are off.</b> Requests and approvals are saved here and are sent once the sign-in service is connected.</span></div>}
       {can("identity:access:request") && <form className="people-form" aria-label="Give a login" onSubmit={submit}>
@@ -67,7 +68,7 @@ export default function AccessWorkspace({ api, claims, onChanged }) {
       {data.requests.length ? <div className="people-table-wrap" tabIndex={0} role="region" aria-label="Logins and requests"><table className="people-table"><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead><tbody>
         {data.requests.map(row => <tr key={row.id}><td><b>{row.employee_name}</b><small>{row.email}</small></td><td>{row.role_label}</td>
           <td><span className={badge(row.status)}>{row.status}</span>{row.invitation_expires_at && <small>Valid until {when(row.invitation_expires_at)}</small>}{row.note && <small>{row.note}</small>}</td><td>{when(row.requested_at)}</td><td>{actions(row)}</td></tr>)}
-      </tbody></table></div> : !state.loading && <div className="admin-empty"><b>No logins yet</b><span>People you give a login appear here.</span></div>}
+      </tbody></table></div> : state.loading ? <Skeleton/> : <div className="admin-empty"><b>No logins yet</b><span>People you give a login appear here.</span></div>}
     </section>
     <section className="people-panel"><Heading icon={KeyRound} title="What each role sees" text="A role change takes effect the next time the person signs in."/>
       <dl className="my-details">{data.roles.map(item => <div key={item.key}><dt>{item.label}{item.needs_approval && " · owner approves"}</dt><dd>{item.description}</dd></div>)}</dl></section>

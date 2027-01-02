@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled.js";
 
 // Real browser + real local API (SQLite via Alembic migrations): claim create -> document -> submit -> refresh -> independent
 // approval -> history, plus customer create/status, and permission-gated navigation.
@@ -54,6 +55,7 @@ test("claim lifecycle: create, document, submit, survive refresh, independent ap
   await approver.getByRole("button", { name: "Approve" }).click();
   await expect(approver.getByText("Claim approved.")).toBeVisible();
   await expect(approver.getByText("Review decision: Approved")).toBeVisible();
+  await settled(approver);
   const violations = (await new AxeBuilder({ page: approver }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.length}`);
   expect(violations, "axe violations on claim detail").toEqual([]);
 

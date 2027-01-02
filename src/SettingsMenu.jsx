@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut, PlugZap, Settings, SlidersHorizontal } from "lucide-react";
+import { FileText, LogOut, PlugZap, Settings, SlidersHorizontal } from "lucide-react";
 
 /** The account, connection and sign-out choices behind one icon. A mouse opens it by pointing; a click or key keeps it open. */
-export default function SettingsMenu({ name, email, signedIn, onConnection, onSettings, onSignOut }) {
+export default function SettingsMenu({ name, email, signedIn, onConnection, onSettings, onPrivacy, onSignOut }) {
   const [open, setOpen] = useState(""); // "", "hover" or "pinned"
   const root = useRef(null);
   const button = useRef(null);
@@ -25,6 +25,7 @@ export default function SettingsMenu({ name, email, signedIn, onConnection, onSe
       <div className="settings-account"><b>{name}</b>{email && <small>{email}</small>}</div>
       <button onClick={choose(onConnection)}><PlugZap size={16}/>Connection settings</button>
       {onSettings && <button onClick={choose(onSettings)}><SlidersHorizontal size={16}/>All settings</button>}
+      {onPrivacy && <button onClick={choose(onPrivacy)}><FileText size={16}/>Privacy notice</button>}
       {signedIn && <button onClick={choose(onSignOut)}><LogOut size={16}/>Sign out</button>}
     </div></div>}
   </div>;

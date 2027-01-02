@@ -55,6 +55,7 @@ from asaa_identity.access import router as access_router
 from asaa_identity.email_domain import router as email_domain_router
 from asaa_identity.provider import resolve_provider
 from asaa_people.self_service import router as self_service_router
+from asaa_privacy.api import router as privacy_router
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -133,6 +134,7 @@ app.include_router(integration_events_router)
 app.include_router(ecosystem_router)
 app.include_router(banking_router)
 app.include_router(ledger_router)
+app.include_router(privacy_router)
 if settings.notification_provider == "memory" and settings.environment != "production":
     register_notification_provider("memory", InMemoryNotificationProvider)
 register_configured_providers(settings)

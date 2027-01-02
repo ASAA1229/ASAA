@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled.js";
 
 const API = "http://127.0.0.1:8765";
 const tokens = () => JSON.parse(readFileSync(".e2e/tokens.json", "utf8"));
@@ -39,6 +40,7 @@ for (const width of [1280, 375, 320]) for (const [role, names] of Object.entries
     for (const name of names) {
       await open(page, name);
       await page.waitForTimeout(300); // the phone menu slides away
+      await settled(page);
       expect(await smallText(page), `${name}: text under 12 px`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} is wider than the screen`).toBeLessThanOrEqual(0);
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -61,6 +63,7 @@ for (const width of [1280, 375, 320]) test(`the settings menu fits and is access
   const box = await card.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(width);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(v => v.id)).toEqual([]);
   await page.screenshot({ path: `test-results/settings-menu-${width}.png` });
@@ -89,6 +92,7 @@ test("the help, waiting and page lists are accessible dialogs", async ({ page })
   for (const name of ["Help with this page", /^Waiting for you/, "On this page"]) {
     await page.getByRole("button", { name }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await settled(page);
     const { violations } = await new AxeBuilder({ page }).include(".modal").analyze();
     expect(violations.map(v => v.id)).toEqual([]);
     await page.keyboard.press("Escape");
@@ -97,4 +101,35 @@ test("the help, waiting and page lists are accessible dialogs", async ({ page })
   await page.getByRole("button", { name: "On this page" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disputes" }).click();
   await expect(page.getByRole("heading", { name: "Disputes" })).toBeInViewport();
+});
+
+test("each page has its own address, Back returns to the one before, and nothing moves with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, "role-hr");
+  await open(page, "Recruitment");
+  await expect(page).toHaveURL(/\?page=recruitment$/);
+  await open(page, "People directory");
+  await expect(page).toHaveURL(/\?page=people-directory$/);
+  // Reduced motion shortens every movement to 0.01 ms instead of removing it, so new rows may still be listed for one frame.
+  const moving = await page.evaluate(() => document.getAnimations().map(item => ({ name: item.animationName || item.transitionProperty || "script", ms: item.effect.getComputedTiming().activeDuration })));
+  expect(moving.filter(item => item.ms > 1)).toEqual([]);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Recruitment" })).toBeVisible();
+});
+
+test("a page file that cannot be loaded says so and works again after Try again", async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: "block" }); // the request must reach the blocked route
+  const page = await context.newPage();
+  let blocked = true;
+  await page.route(/\/assets\/RegisterWorkspace-.*\.js/, route => blocked ? route.abort() : route.continue());
+  await signIn(page, "role-hr");
+  const entry = page.locator("nav .nav-item").filter({ has: page.getByText("Recruitment", { exact: true }) });
+  await entry.click();
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  blocked = false;
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "Recruitment" })).toBeVisible();
+  await context.close();
 });

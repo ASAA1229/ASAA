@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Wallet, ShieldCheck, RefreshCw, Plus, CheckCircle2, AlertCircle, FileCheck2, LockKeyhole, CalendarDays } from "lucide-react";
+import { Wallet, ShieldCheck, Plus, CheckCircle2, AlertCircle, FileCheck2, LockKeyhole, CalendarDays } from "lucide-react";
+import { FormFold, Skeleton } from "./ui.jsx";
 
 const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
 const dateText = value => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
@@ -15,7 +16,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
   const [lines, setLines] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(connected);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const apiRef = useRef(api);
@@ -47,7 +48,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
     if (failures.length) setError(failures.join(" · "));
     setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 'can' derives from 'permissions'
-  }, [connected, permissionKey]);
+  }, [api, connected, permissionKey]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -56,7 +57,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
         .then(setCompensation).catch(e => setError(e.message));
     } else setCompensation([]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 'can' derives from 'permissions'
-  }, [selectedEmployeeId, connected, permissionKey]);
+  }, [api, selectedEmployeeId, connected, permissionKey]);
 
   useEffect(() => {
     if (selectedRunId && connected && can("payroll:read")) {
@@ -67,7 +68,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
         .catch(e => setError(e.message));
     } else { setEntries([]); setSummary(null); }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 'can' derives from 'permissions'
-  }, [selectedRunId, connected, permissionKey]);
+  }, [api, selectedRunId, connected, permissionKey]);
 
   const run = async (path, method, payload, message) => {
     setBusy(true); setError(""); setNotice("");
@@ -105,7 +106,6 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
   if (!connected) return <section className="payroll-panel"><Empty title="Connect an authorized session" text="Payroll and compensation records are not available in preview mode."/></section>;
 
   return <div className="payroll-workspace">
-    <div className="payroll-statusbar"><div><span className="status-dot online"/><b>Payroll records</b><small>Seeing salaries and running payroll are separate permissions</small></div><button className="btn btn-quiet" onClick={load} disabled={loading}><RefreshCw size={14}/>{loading ? "Refreshing…" : "Refresh"}</button></div>
     {notice && <div className="people-notice success"><CheckCircle2 size={16}/>{notice}</div>}
     {error && <div className="people-notice error"><AlertCircle size={16}/>{error}</div>}
 
@@ -120,7 +120,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:compensation:write") && <section className="payroll-panel">
       <Heading icon={Plus} title="Propose compensation" subtitle="Every proposal requires independent approval before becoming approved compensation"/>
-      <form className="payroll-form" aria-label="Compensation record" onSubmit={e=>submit(e,"/api/v1/payroll/compensation",{
+      <FormFold><form className="payroll-form" aria-label="Compensation record" onSubmit={e=>submit(e,"/api/v1/payroll/compensation",{
         employee_id:form.comp_employee || selectedEmployeeId, currency:(form.currency||"INR").toUpperCase(),
         pay_basis:form.pay_basis||"Fixed", gross_amount:form.gross_amount, frequency:form.frequency||"Monthly",
         effective_from:form.comp_effective_from, effective_to:form.comp_effective_to||null
@@ -131,12 +131,12 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
         {selectField("frequency","Frequency",[{value:"Monthly",label:"Monthly"},{value:"Weekly",label:"Weekly"},{value:"Biweekly",label:"Biweekly"},{value:"Annual",label:"Annual"}])}
         {field("comp_effective_from","Effective from","date")}{field("comp_effective_to","Effective to","date",false)}
         <button className="btn btn-primary" disabled={busy||!(form.comp_employee||selectedEmployeeId)}><Plus size={14}/>Submit proposal</button>
-      </form>
+      </form></FormFold>
     </section>}
 
     {can("payroll:rules:read") && <section className="payroll-panel">
       <Heading icon={ShieldCheck} title="Payroll rule sets" subtitle="Owner-entered rules; only an independently approved set covering the run period is ever applied. No rates are built in." count={data.ruleSets.length}/>
-      {can("payroll:rules:write") && <form className="payroll-form" aria-label="Payroll rule set" onSubmit={e=>{
+      {can("payroll:rules:write") && <FormFold><form className="payroll-form" aria-label="Payroll rule set" onSubmit={e=>{
         const lines=(form.rs_lines||"").split("\n").map(x=>x.trim()).filter(Boolean).map(row=>{const [line_type,code,basis,value,cap,borne_by]=row.split(",").map(x=>x.trim());
           return {line_type,code,basis,...(basis==="fixed"?{fixed_amount:value}:{rate:value}),cap_amount:cap||null,borne_by:borne_by||"employee"};});
         submit(e,"/api/v1/payroll/rule-sets",{code:form.rs_code,currency:(form.rs_currency||"").toUpperCase(),effective_from:form.rs_from,effective_to:form.rs_to||null,rounding_mode:form.rs_rounding,lines},"Rule set proposed for independent approval.");}}>
@@ -145,7 +145,7 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
         <label className="payroll-field">Lines, one per row: type,code,basis,rate-or-amount,cap,borne_by
           <textarea required rows={4} value={form.rs_lines??""} placeholder="deduction,CODE1,gross,0.000000,," onChange={e=>setForm(current=>({...current,rs_lines:e.target.value}))}/></label>
         <button className="btn btn-primary" disabled={busy}>Propose rule set</button>
-      </form>}
+      </form></FormFold>}
       <div className="payroll-card-grid">{data.ruleSets.map(item=><article className="payroll-record" key={item.id}><div><b>{item.code} · {item.currency}</b><span className={statusClass(item.status)}>{item.status}</span></div>
         <small>{dateText(item.effective_from)} – {dateText(item.effective_to)} · {item.rounding_mode} · {item.lines.length} lines</small>
         {item.status==="Pending Approval" && can("payroll:rules:approve") && <div className="payroll-actions"><button className="btn btn-quiet" disabled={busy||item.created_by===claims.sub} onClick={()=>run("/api/v1/payroll/rule-sets/"+item.id+"/decision","POST",{decision:"Approved",approval_note:"Independently reviewed"},"Rule set approved.")}>Approve</button><button className="btn btn-quiet" disabled={busy||item.created_by===claims.sub} onClick={()=>run("/api/v1/payroll/rule-sets/"+item.id+"/decision","POST",{decision:"Rejected",approval_note:"Not accepted"},"Rule set rejected.")}>Reject</button></div>}
@@ -154,20 +154,22 @@ export default function PayrollWorkspace({ api, claims, connected, onChanged }) 
 
     {can("payroll:read") && <section className="payroll-panel">
       <Heading icon={CalendarDays} title="Payroll periods" subtitle="The months or weeks that payroll is run for" count={data.periods.length}/>
-      {can("payroll:period:write") && <form className="payroll-form" aria-label="Payroll period" onSubmit={e=>submit(e,"/api/v1/payroll/periods",{period_code:form.period_code,start_date:form.period_start,end_date:form.period_end},"Payroll period created.")}>
+      {can("payroll:period:write") && <FormFold><form className="payroll-form" aria-label="Payroll period" onSubmit={e=>submit(e,"/api/v1/payroll/periods",{period_code:form.period_code,start_date:form.period_start,end_date:form.period_end},"Payroll period created.")}>
         {field("period_code","Period code")}{field("period_start","Start date","date")}{field("period_end","End date","date")}
         <button className="btn btn-primary" disabled={busy}>Create period</button>
-      </form>}
+      </form></FormFold>}
+      {loading && !data.periods.length && <Skeleton rows={2} label="Loading payroll periods…"/>}
       <div className="payroll-card-grid">{data.periods.map(item=><article className="payroll-record" key={item.id}><div><b>{item.period_code}</b><span className={statusClass(item.status)}>{item.status}</span></div><small>{dateText(item.start_date)} – {dateText(item.end_date)}</small></article>)}</div>
     </section>}
 
     {can("payroll:read") && <section className="payroll-panel">
       <Heading icon={Wallet} title="Payroll runs" subtitle="Prepare, reconcile, submit and independently approve payroll runs" count={data.runs.length}/>
-      {can("payroll:run:write") && <form className="payroll-form" aria-label="Payroll run" onSubmit={e=>submit(e,"/api/v1/payroll/runs",{period_id:form.run_period,run_code:form.run_code,currency:(form.run_currency||"INR").toUpperCase()},"Payroll run created.")}>
+      {can("payroll:run:write") && <FormFold><form className="payroll-form" aria-label="Payroll run" onSubmit={e=>submit(e,"/api/v1/payroll/runs",{period_id:form.run_period,run_code:form.run_code,currency:(form.run_currency||"INR").toUpperCase()},"Payroll run created.")}>
         {selectField("run_period","Payroll period",data.periods.filter(x=>x.status==="Open").map(x=>({value:x.id,label:x.period_code})))}
         {field("run_code","Run code")}{field("run_currency","Currency","text")}
         <button className="btn btn-primary" disabled={busy}>Create payroll run</button>
-      </form>}
+      </form></FormFold>}
+      {loading && !data.runs.length && <Skeleton rows={2} label="Loading payroll runs…"/>}
       <div className="payroll-card-grid">{data.runs.map(item=><button type="button" className={"payroll-run-card "+(selectedRunId===item.id?"selected":"")} key={item.id} onClick={()=>setSelectedRunId(item.id)}><div><b>{item.run_code}</b><span className={statusClass(item.status)}>{item.status}</span></div><small>{item.currency} · {data.periods.find(x=>x.id===item.period_id)?.period_code || "Period"}</small></button>)}</div>
     </section>}
 

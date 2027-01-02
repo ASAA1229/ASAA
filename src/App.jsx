@@ -1,27 +1,22 @@
-import ProcurementWorkspace from "./ProcurementWorkspace.jsx";
-import SupplierWorkspace from "./SupplierWorkspace.jsx";
-import ReceivablesWorkspace from "./ReceivablesWorkspace.jsx";
-import WorkforceFinanceWorkspace from "./WorkforceFinanceWorkspace.jsx";
-import AdministrationWorkspace from "./AdministrationWorkspace.jsx";
-import PeopleWorkspace from "./PeopleWorkspace.jsx";
-import PayrollWorkspace from "./PayrollWorkspace.jsx";
+import {
+  AccessWorkspace, AdministrationWorkspace, AnalyticsPanel, AttendancePanel, AuditTrailWorkspace, BackupRecoveryWorkspace, DeliveryPanel, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel,
+  IntegrationEventsPanel, LeavePolicyPanel, LedgerPanel, MeetingPlanner, MyTeamWorkspace, MyWorkWorkspace, NotificationsWorkspace, OperationalReportsPanel, PageBoundary, PageGate, PayablesPanel, PayrollWorkspace,
+  PeopleWorkspace, PrivacyWorkspace, ProcurementWorkspace, ProjectsPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel, ReceivablesWorkspace, RegisterWorkspace, ReportsWorkspace, SupplierWorkspace, WorkforceFinanceModule,
+  WorkforceFinanceWorkspace, chunksFor, preloadPage, preloadWhenIdle
+} from "./lazyPages.jsx";
+import { createApiCache } from "./apiCache.js";
+import { forgetAddress, pageAddress, pageAt, rememberAddress, takeAddress } from "./pageUrl.js";
+import { slideIn } from "./motion.js";
+import { PageSkeleton } from "./ui.jsx";
 import { MODULE_GROUPS, REGISTER_WORKSPACES, ROUTED_WORKSPACES } from "./workspaces/registry.js";
-import RegisterWorkspace from "./RegisterWorkspace.jsx";
-import ProjectsPanel from "./ProjectsWorkspace.jsx";
-import LedgerPanel from "./LedgerWorkspace.jsx";
-import { AnalyticsPanel, AttendancePanel, DeliveryPanel, PayablesPanel, ReceivablesAdjustmentsPanel, ReceivablesControlsPanel } from "./OperationsPanels.jsx";
-import { AuditTrailWorkspace, BackupRecoveryWorkspace, EcosystemStatusPanel, GovernanceWorkspace, IdentitySyncPanel, IntegrationEventsPanel, LeavePolicyPanel, NotificationsWorkspace, OperationalReportsPanel, ReportsWorkspace } from "./PlatformWorkspaces.jsx";
 import { clearSsoSession, completeSsoSignIn, getSsoProfile, isSsoConfigured, shouldResumeSso, startSsoSignIn, takeInvitation } from "./identity/oidc.js";
 import { isWakeFailure, prewarmApi, resetApiWake, waitForApi } from "./apiWake.js";
-import WorkforceFinanceModule, { WF_BASE } from "./WorkforceFinanceModule.jsx";
-import { navigate, useLocation } from "./router.js";
+import { currentLocation, navigate, useLocation } from "./router.js";
 import { describeError } from "./apiErrors.js";
 import { CREATE_OPTIONS, createSections, pageFor } from "./createOptions.js";
 import { CreateRequestContext, focusForm } from "./useCreateRequest.js";
-import MeetingPlanner from "./MeetingPlanner.jsx";
 import SettingsMenu from "./SettingsMenu.jsx";
-import AccessWorkspace from "./AccessWorkspace.jsx";
-import { MyTeamWorkspace, MyWorkWorkspace } from "./MyWorkspaces.jsx";
+import { PrivacyNoticeDialog, usePrivacyNotice } from "./PrivacyNotice.jsx";
 import { canOpen, has, workspaceLabel } from "./pageAccess.js";
 import { count } from "./format.js";
 import { LIST_LIMIT, decides, decisionRequests, receivableAges, total, waitingItems } from "./overviewData.js";
@@ -37,7 +32,7 @@ import {
   Landmark, ClipboardList, CircleDollarSign, UserRound
 } from "lucide-react";
 
-const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [], leaveReviews: [], teamLeave: [], teamTimesheets: [], teamExpenses: [], loginRequests: [] };
+const EMPTY_DATA = { suppliers: [], customers: [], invoices: [], receipts: [], timesheets: [], expenses: [], purchaseRequests: [], leaveReviews: [], teamLeave: [], teamTimesheets: [], teamExpenses: [], loginRequests: [], privacyRequests: [] };
 const API_DEFAULT = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8001";
 const MODULE_ICONS = {
   "Overview": LayoutDashboard, "Organization & entities": Building2, "Departments & teams": Users,
@@ -78,18 +73,15 @@ const decodeClaims = token => {
 };
 
 const MODAL_TITLES = { connection: "API connection", expense: "New expense claim", customer: "Add customer", supplier: "Add supplier", help: "Help", waiting: "Waiting for you", outline: "On this page" };
-const sectionForPath = path => (path === WF_BASE || path.startsWith(`${WF_BASE}/`) ? "Expenses" : null);
+// Pages that show the lists App loads after sign-in; until those are here they would show zeros and "nothing yet".
+const LIST_PAGES = ["Overview", "AR · Receivables", "AP · Payables", "Procurement", "Timesheets"];
+const returning = () => { const query = new URLSearchParams(window.location.search); return isSsoConfigured && (query.has("code") || query.has("error") || query.has("invitation") || shouldResumeSso()); };
 
 function App() {
   const location = useLocation();
-  const [section, setSectionState] = useState(() => sectionForPath(location.path) || "Overview");
-  // Expenses lives at /workforce-finance/* so its pages survive a refresh; other sections are in-memory and use "/".
-  const setSection = useCallback(name => {
-    setSectionState(name);
-    if (name === "Expenses") { if (!sectionForPath(window.location.pathname)) navigate(WF_BASE); }
-    else if (window.location.pathname !== "/") navigate("/");
-  }, []);
-  useEffect(() => { const routed = sectionForPath(location.path); if (routed) setSectionState(routed); }, [location.path]);
+  // The address names the page, so Reload, Back and Forward keep it.
+  const section = pageAt(location);
+  const setSection = useCallback(name => { if (name !== pageAt(currentLocation())) navigate(pageAddress(name)); }, []);
   const [mobileNav, setMobileNav] = useState(false);
   const [navSearch, setNavSearch] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
@@ -107,6 +99,13 @@ function App() {
   const [me, setMe] = useState(null);
   const [waking, setWaking] = useState(0);
   const [unreachable, setUnreachable] = useState(false);
+  const [signingIn, setSigningIn] = useState(returning);
+  const [loadedFor, setLoadedFor] = useState(""); // the token whose lists are on screen
+  const [reloads, setReloads] = useState(0);
+  const [slow, setSlow] = useState(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new sign-in must never see answers of the one before
+  const cache = useMemo(() => createApiCache(), [token]);
+  cache.open(`${section} ${location.path}`);
   const claims = useMemo(() => decodeClaims(token), [token]);
   // Identity shown in the shell comes from the verified ID token / access token / API, never from browser storage,
   // so the same account looks the same on every device.
@@ -118,12 +117,17 @@ function App() {
   // (for example each "waking" tick) used to re-fire every mounted panel's request and restart the /health poll in a loop.
   const apiBaseRef = useRef(apiBase);
   apiBaseRef.current = apiBase;
+  const tokenRef = useRef(token); // the sign-in of this moment, for answers that arrive after it changed
+  tokenRef.current = token;
+  const refusedToken = useRef(""); // the sign-in the API ended last
   const lifetime = useRef(null);
   useEffect(() => { const controller = new AbortController(); lifetime.current = controller; return () => controller.abort(); }, []);
   const api = useCallback(async (path, options = {}) => {
-    const { retryOnWake = true, ...init } = options;
+    const { retryOnWake = true, remembered = true, ...init } = options;
     const base = apiBaseRef.current.replace(/\/$/, "");
     const isRead = !init.method || init.method.toUpperCase() === "GET";
+    if (isRead && remembered) return cache.read(`${base}${path}`, () => api(path, { ...options, remembered: false }));
+    if (!isRead) cache.clear();
     let response;
     try {
       response = await fetch(`${base}${path}`, {
@@ -133,6 +137,7 @@ function App() {
     } catch {
       response = null;
     }
+    if (!isRead) cache.clear();
     // A sleeping host answers from its proxy (no response for CORS, or a 502/504, or a non-JSON 503), not from the API itself.
     const wakeLike = !response || response.status === 502 || response.status === 504 ||
       (response.status === 503 && !(response.headers.get("content-type") || "").includes("json"));
@@ -152,7 +157,8 @@ function App() {
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      if (response.status === 401) {
+      if (response.status === 401 && tokenRef.current === token) { // a late refusal of an earlier sign-in must not end this one
+        refusedToken.current = token;
         setToken(""); setTokenInput(""); setConnected(false);
         setData(EMPTY_DATA);
       }
@@ -161,7 +167,17 @@ function App() {
       throw failure;
     }
     return response.status === 204 ? null : response.json();
-  }, [token]);
+  // The Refresh button counts `reloads` up. That gives a new `api`, so every panel on the page loads again and keeps its records meanwhile.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, cache, reloads]);
+
+  const privacy = usePrivacyNotice(api, connected && !!token);
+  // Asked once per visit and version: whoever closed it is not interrupted again by Refresh or a server that was asleep.
+  const noticeToConfirm = privacy.notice && !privacy.acceptedAt ? privacy.notice.id : "";
+  const closedNotice = useRef("");
+  useEffect(() => { if (!token) closedNotice.current = ""; }, [token]);
+  useEffect(() => { if (noticeToConfirm && closedNotice.current !== `${token} ${noticeToConfirm}`) setModal(current => current || "privacy"); }, [noticeToConfirm, token]);
+  const closeModal = () => { if (modal === "privacy") closedNotice.current = `${token} ${noticeToConfirm}`; setModal(""); };
 
   const refresh = async () => {
     if (!token) return;
@@ -178,28 +194,35 @@ function App() {
     const granted = new Set(Array.isArray(claims.permissions) ? claims.permissions : []);
     const jobs = [...permittedJobs.filter(([, , permission]) => granted.has(permission)).map(([key, path, , label]) => [key, `${path}?limit=${LIST_LIMIT}`, label]), ...decisionRequests(claims)];
     let unauthorized = false;
+    // Somebody signed out or in meanwhile: this answer belongs to nobody on screen. A sign-in that the API just refused still gets its message.
+    const replaced = () => tokenRef.current !== token && (tokenRef.current !== "" || refusedToken.current !== token);
     setUnreachable(false);
-    // Confirm the token is actually accepted by the API before reporting a connected session.
-    try { setMe(await api("/api/v1/me")); }
+    // The lists are asked for together with the account, but the session counts as connected only once the API has accepted the token.
+    const lists = jobs.map(async ([key, path, label]) => {
+      try { return [key, await api(path)]; }
+      catch (e) { if (e.status === 401) unauthorized = true; return [key, [], `${label}: ${e.message}`]; }
+    });
+    try { const account = await api("/api/v1/me"); if (replaced()) return; setMe(account); }
     catch (e) {
+      if (replaced()) return;
       if (e.status === 401) unauthorized = true;
       else if (isWakeFailure(e)) { setConnected(false); setUnreachable(true); setLoading(false); setError(e.message); return; }
     }
     if (unauthorized) { setLoading(false); setError("The access token was not accepted by the API."); return; }
-    const results = await Promise.all(jobs.map(async ([key, path, label]) => {
-      try { return [key, await api(path)]; }
-      catch (e) { if (e.status === 401) unauthorized = true; return [key, [], `${label}: ${e.message}`]; }
-    }));
+    const results = await Promise.all(lists);
+    if (replaced()) return;
     // A 401 already cleared the session in api(); do not report a connected state for an expired token.
     if (unauthorized) { setLoading(false); return; }
     const next = Object.fromEntries(results.map(([key, value]) => [key, Array.isArray(value) ? value : []]));
     const failures = results.filter(([, , message]) => message).map(([, , message]) => message);
     // Only permitted areas are fetched; keep every collection defined so partially-permitted sessions render.
-    setData({ ...EMPTY_DATA, ...next }); setConnected(true);
+    setData({ ...EMPTY_DATA, ...next }); setConnected(true); setLoadedFor(token);
     if (jobs.length > 0 && failures.length === jobs.length) setError("The API could not be reached or this account has no read permissions. Check the API URL and access permissions.");
     else if (failures.length) setError(`Some areas are unavailable for this account: ${failures.join(" · ")}`);
     setLoading(false);
   };
+
+  const reload = () => { cache.clear(); setReloads(n => n + 1); refresh(); };
 
   const connect = async () => {
     if (!tokenInput.trim()) { setError("Enter an access token issued by the configured identity provider."); return; }
@@ -207,7 +230,7 @@ function App() {
   };
   // refresh closes over the current token/claims; it must only re-run when the token changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (token) refresh(); }, [token]);
+  useEffect(() => { setMe(null); setData(EMPTY_DATA); setConnected(false); if (token) refresh(); else setLoading(false); }, [token]);
   // Start waking a sleeping hosted API while the user is still signing in (production builds only).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (import.meta.env.PROD) prewarmApi(apiBase); }, []);
@@ -215,16 +238,17 @@ function App() {
     const invitation = takeInvitation();
     completeSsoSignIn()
       .then(accessToken => {
-        if (accessToken) { setProfile(getSsoProfile()); setToken(accessToken); setTokenInput(""); setSsoError(""); }
+        if (accessToken) { const address = takeAddress(); if (address) navigate(address, { replace: true }); setSigningIn(false); setProfile(getSsoProfile()); setToken(accessToken); setTokenInput(""); setSsoError(""); }
         else if (invitation) { if (isSsoConfigured) return startSsoSignIn({ invitation }); }
-        else if (shouldResumeSso()) startSsoSignIn({ silent: true }).catch(() => clearSsoSession());
+        else if (shouldResumeSso()) { rememberAddress(); startSsoSignIn({ silent: true }).catch(() => { clearSsoSession(); setSigningIn(false); }); }
+        else setSigningIn(false);
       })
-      .catch(err => setSsoError(err.message || "SSO sign-in failed."));
+      .catch(err => { setSigningIn(false); setSsoError(err.message || "SSO sign-in failed."); });
   }, []);
-  const signInSso = async () => { try { setSsoError(""); await startSsoSignIn(); } catch (err) { setSsoError(err.message || "SSO sign-in could not start."); } };
+  const signInSso = async () => { try { setSsoError(""); rememberAddress(); await startSsoSignIn(); } catch (err) { setSsoError(err.message || "SSO sign-in could not start."); } };
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(""), 2800); return () => clearTimeout(id); }, [toast]);
 
-  const signOut = () => { clearSsoSession(); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); };
+  const signOut = () => { clearSsoSession(); forgetAddress(); cache.clear(); navigate("/"); setLoadedFor(""); setProfile(null); setMe(null); setToken(""); setTokenInput(""); setConnected(false); setData(EMPTY_DATA); };
   const stats = useMemo(() => {
     const pendingExpenses = data.expenses.filter(x => ["Submitted", "Approved"].includes(x.status)).length;
     return { pendingExpenses, waiting: waitingItems(data, claims, me?.subject || claims.sub) };
@@ -246,6 +270,18 @@ function App() {
   // Signed in, the menu holds only the pages of the person's role. The preview shows the whole platform.
   const menu = useMemo(() => (token ? NAV.map(group => ({ ...group, items: group.items.filter(([name]) => canOpen(name, claims)) })).filter(group => group.items.length) : NAV), [token, claims]);
   const shownMenu = useMemo(() => menu.map(group => ({ ...group, items: group.items.filter(([name]) => name.toLowerCase().includes(navSearch.trim().toLowerCase())) })).filter(group => group.items.length), [menu, navSearch]);
+  // Fetch the code of the person's pages once the first page is up, so later clicks open at once.
+  useEffect(() => (connected ? preloadWhenIdle(menu.flatMap(group => group.items.map(([name]) => name))) : undefined), [connected, menu]);
+  const firstLoad = !!token && loadedFor !== token;
+  useEffect(() => { if (!firstLoad || !loading) { setSlow(false); return undefined; } const id = setTimeout(() => setSlow(true), 3000); return () => clearTimeout(id); }, [firstLoad, loading]);
+  const pageRef = useRef(null), shownPage = useRef(section);
+  useEffect(() => {
+    document.title = `${section} | ASAA`;
+    if (shownPage.current === section) return;
+    shownPage.current = section;
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    slideIn(pageRef.current);
+  }, [section]);
   const [createIn, setCreateIn] = useState({ section: "", key: "", request: 0 });
   const createRequest = useMemo(() => (createIn.section === section ? createIn : { key: "", request: 0 }), [createIn, section]);
   useEffect(() => setCreateIn(current => (current.section === section ? current : { ...current, section: "" })), [section]);
@@ -258,8 +294,8 @@ function App() {
   const startCreate = option => {
     if (option.dialog) { setModal(option.key); return; }
     const target = pageFor(option, section);
-    setModal(""); setSection(target);
-    if (option.path) navigate(option.path);
+    setModal("");
+    if (option.path) navigate(option.path); else setSection(target);
     setCreateIn(current => ({ section: target, key: option.key, request: current.request + 1 }));
   };
   const openCreate = () => {
@@ -280,7 +316,7 @@ function App() {
       <div className="brand"><div className="brand-mark">A</div><div><strong>ASAA</strong><span>OPERATING PLATFORM</span></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
       <div className="sidebar-search"><Search size={15}/><input value={navSearch} onChange={e=>setNavSearch(e.target.value)} aria-label="Find a module" placeholder="Find a module…"/>{navSearch && <button onClick={()=>setNavSearch("")} aria-label="Clear module search"><X size={13}/></button>}</div>
       <nav>
-        {shownMenu.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.map(([name, Icon]) => <button key={name} aria-current={section === name ? "page" : undefined} className={`nav-item ${section === name ? "active" : ""}`} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i title="Expense claims in progress">{stats.pendingExpenses}</i>}</button>)}</div>)}
+        {shownMenu.map(group => <div className="nav-group" key={group.group}><small className="nav-caption">{group.group}</small>{group.items.map(([name, Icon]) => <button key={name} aria-current={section === name ? "page" : undefined} className={`nav-item ${section === name ? "active" : ""}`} onPointerEnter={() => preloadPage(name)} onFocus={() => preloadPage(name)} onClick={() => { setSection(name); setMobileNav(false); }}><Icon size={17}/><span>{name}</span>{name === "Expenses" && stats.pendingExpenses > 0 && token && <i title="Expense claims in progress">{stats.pendingExpenses}</i>}</button>)}</div>)}
         {!shownMenu.length && <p className="nav-empty" role="status">No page is called “{navSearch}”.{token && " Pages outside your role are not listed."}</p>}
       </nav>
     </aside>
@@ -291,18 +327,20 @@ function App() {
         <div className="crumb"><span>ASAA</span><b>/</b><strong>{section}</strong></div>
         <div className="top-actions"><div className="system-status" title={waking ? "Waking server" : connected ? "API connected" : "Not connected"}><span className={connected ? "status-dot online" : waking ? "status-dot waking" : "status-dot"}/><span className={connected && !waking ? "status-quiet" : undefined}>{waking ? "Waking server" : connected ? "API connected" : "Not connected"}</span></div><button className="icon-btn" title="Help" aria-label="Help with this page" onClick={() => setModal("help")}><CircleHelp size={20}/></button><button className="icon-btn notification-btn" title="Waiting for you" aria-label={waitingCount ? `Waiting for you: ${waitingCount}` : "Waiting for you: nothing"} onClick={() => setModal("waiting")}><Bell size={20}/>{waitingCount > 0 && <i aria-hidden="true">{waitingCount > 99 ? "99+" : waitingCount}</i>}</button>
           <SettingsMenu name={token ? (displayName || "Signed in") : "Not signed in"} email={token ? (displayEmail && displayEmail !== displayName ? displayEmail : organizationId ? `Organization ${organizationId}` : "") : ""} signedIn={!!token}
-            onConnection={() => setModal("connection")} onSettings={token || previewMode ? () => setSection("Settings") : null} onSignOut={signOut}/></div>
+            onConnection={() => setModal("connection")} onSettings={token || previewMode ? () => setSection("Settings") : null} onPrivacy={privacy.notice ? () => setModal("privacy") : null} onSignOut={signOut}/></div>
       </header>
 
       <div className="content" id="main-content" tabIndex={-1}>
-        {!token && !previewMode ? <ConnectScreen apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} error={error} ssoError={ssoError} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} onExplore={() => setPreviewMode(true)}/> :
+        {signingIn && !token ? <SigningIn/> : !token && !previewMode ? <ConnectScreen apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} error={error} ssoError={ssoError} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} onExplore={() => setPreviewMode(true)}/> :
         <>
           {!token && <div className="preview-banner"><ShieldCheck size={16}/><span><b>UI preview mode</b> — live company records are hidden until you connect an authorized API session.</span><button className="btn btn-quiet" onClick={() => setModal("connection")}>Connect live data</button></div>}
-          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()}{section === "Overview" && ` · ${token ? workspaceLabel(claims).toUpperCase() : "PREVIEW"}`}</div><h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1><p>{section === "Overview" ? (token && !has(claims, "ar:invoice:read") ? "Your work at a glance." : "Your company, operations and financial position at a glance.") : sectionDescription(section)}</p></div><div className="welcome-actions">{outline.length > 3 && (token ? canOpen(section, claims) && section !== "Overview" : false) && <button className="btn btn-quiet" onClick={() => setModal("outline")}><ListTree size={15}/> On this page</button>}{token && <><button className="btn btn-quiet" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Refresh</button>{sections.length > 0 && <button className="btn btn-primary" onClick={openCreate}><Plus size={16}/> Create new</button>}</>}</div></div>
-          {waking > 0 && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> Free hosting pauses when idle, so the first load can take up to a minute. Check {waking}.</span></div>}
+          <div className="welcome-row"><div>{section === "Overview" && <div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).toUpperCase()}{` · ${token ? workspaceLabel(claims).toUpperCase() : "PREVIEW"}`}</div>}<h1>{section === "Overview" ? `${greeting()}${token && displayName && !displayName.includes("|") ? `, ${displayName.split(/[\s@]/)[0]}` : ""}.` : section}</h1>{section !== "Overview" && <p>{sectionDescription(section)}</p>}</div>
+            <div className="welcome-actions">{outline.length > 3 && (token ? canOpen(section, claims) && section !== "Overview" : false) && <button className="btn btn-quiet btn-compact" onClick={() => setModal("outline")}><ListTree size={15}/><span>On this page</span></button>}{token && <><button className="btn btn-quiet btn-compact" onClick={reload} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/><span>Refresh</span></button>{sections.length > 0 && <button className="btn btn-primary" onClick={openCreate}><Plus size={16}/> Create new</button>}</>}</div></div>
+          {(waking > 0 || slow) && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> It pauses when nobody uses it, so the first load can take up to a minute. This page continues by itself.</span></div>}
           {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={() => { resetApiWake(apiBase); refresh(); }} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
-          {token && !canOpen(section, claims) ? <section className="panel list-panel"><div className="admin-empty"><ShieldCheck/><b>This page is not part of your role</b><span>Ask the owner or HR if you need it for your work.</span><button className="btn btn-quiet" onClick={() => setSection("Overview")}>Go to Overview</button></div></section> : <>
-          {section === "Overview" && (token ? <Overview claims={claims} data={data} stats={stats} loading={loading} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
+          <div className="page" ref={pageRef}>
+          {token && !canOpen(section, claims) ? <section className="panel list-panel"><div className="admin-empty"><ShieldCheck/><b>This page is not part of your role</b><span>Ask the owner or HR if you need it for your work.</span><button className="btn btn-quiet" onClick={() => setSection("Overview")}>Go to Overview</button></div></section> : firstLoad && LIST_PAGES.includes(section) ? (loading && <PageSkeleton label="Loading your records…"/>) : <PageBoundary key={`${section} ${claims.org_id} ${claims.sub}`}><PageGate chunks={chunksFor(section)}>
+          {section === "Overview" && (token ? <Overview claims={claims} data={data} stats={stats} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
           {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "AP · Payables" && token && <PayablesPanel api={api} claims={claims} connected={!!token} suppliersVersion={data.suppliers} requestsVersion={data.purchaseRequests}/>}
@@ -336,17 +374,20 @@ function App() {
           {section === "Notifications & reminders" && <NotificationsWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Governance" && <GovernanceWorkspace api={api} claims={claims} connected={!!token}/>}
           {section === "Calendar & meetings" && <MeetingPlanner api={api} claims={claims} connected={!!token}/>}
-          {REGISTER_WORKSPACES[section] && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
+          {section === "Privacy & data retention" && token && <PrivacyWorkspace api={api} claims={claims}/>}
+          {REGISTER_WORKSPACES[section] && (section !== "Privacy & data retention" || !token || has(claims, "register:retention_rule:read")) && <RegisterWorkspace key={section} name={section} types={REGISTER_WORKSPACES[section]} renewals={section === "Contracts & renewals"} api={api} claims={claims} connected={!!token} onChanged={refresh}/>}
           {section === "Integrations & connectors" && <><EcosystemStatusPanel api={api} claims={claims} connected={!!token}/><IntegrationEventsPanel api={api} claims={claims} connected={!!token}/></>}
           {section === "Settings" && <SettingsPanel apiBase={apiBase} organizationId={organizationId} account={token ? (displayEmail || displayName) : ""} openConnection={() => setModal("connection")}/>}
           {!ROUTED_WORKSPACES.includes(section) && <ModuleWorkspace name={section} connected={!!token} setSection={setSection} claims={claims}/>}
-          </>}
+          </PageGate></PageBoundary>}
+          </div>
         </>}
       </div>
     </main>
 
-    {modal && <Modal title={MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
+    {modal && (modal !== "privacy" || privacy.notice) && <Modal title={modal === "privacy" ? privacy.notice.title : MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={closeModal}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
+       modal === "privacy" ? <PrivacyNoticeDialog {...privacy} onClose={closeModal}/> :
        modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
        modal === "waiting" ? <WaitingList signedIn={!!token} decisions={decisions} mine={mine} reviewer={decides(claims)} onOpen={page => { setModal(""); setSection(page); }}/> :
        modal === "outline" ? <div className="outline-list">{outline.map((title, index) => <button key={`${title}-${index}`} onClick={() => { setModal(""); setTimeout(() => goToSection("main-content", index)); }}>{title}</button>)}</div> :
@@ -360,11 +401,15 @@ function App() {
   </div></CreateRequestContext.Provider>;
 }
 
+function SigningIn() {
+  return <div className="signing-in" role="status"><div className="brand-mark" aria-hidden="true">A</div><b>Signing you in…</b><span>You return to the page you were on.</span></div>;
+}
+
 function ConnectScreen({ apiBase, setApiBase, tokenInput, setTokenInput, connect, error, ssoError, ssoConfigured, onSsoSignIn, onExplore }) {
   return <div className="connect-layout"><div className="connect-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="connect-emblem">A</div><div className="art-label"><span/> ONE WORKSPACE. EVERYWHERE.</div></div><div className="connect-card"><div className="eyebrow">ASAA · EXECUTIVE ACCESS</div><h1>Welcome back.</h1><p>Connect to your secure ASAA workspace to manage finance, people and operations from any device.</p><label>API endpoint</label><input value={apiBase} onChange={e => setApiBase(e.target.value)} aria-label="API endpoint" placeholder="https://api.your-domain.com"/>{ssoConfigured && <button className="btn btn-primary btn-full" onClick={onSsoSignIn}>Sign in with SSO <ArrowUpRight size={16}/></button>}{ssoError && <div className="form-error">{ssoError}</div>}<div className="connect-divider">Development access</div><label>Identity access token</label><textarea rows="3" aria-label="Identity access token" value={tokenInput} onChange={e => setTokenInput(e.target.value)} placeholder="Paste a development access token"/><small className="field-help">Development fallback only. The token stays in memory and is not saved to this device.</small>{error && <div className="form-error">{error}</div>}<button className="btn btn-quiet btn-full" onClick={connect}>Connect with development token <ArrowUpRight size={16}/></button><button className="btn btn-quiet btn-full" onClick={onExplore}>Explore all module UIs <LayoutDashboard size={15}/></button><div className="connect-security"><ShieldCheck size={16}/> Verified by your configured identity provider</div><div className="connect-foot">Desktop · Tablet · Mobile · Installable app</div></div></div>;
 }
 
-function Overview({ claims, data, stats, loading, setSection, setModal }) {
+function Overview({ claims, data, stats, setSection, setModal }) {
   const { decisions, mine } = stats.waiting;
   const reviewer = decides(claims);
   const pending = reviewer ? decisions : mine;
@@ -384,7 +429,7 @@ function Overview({ claims, data, stats, loading, setSection, setModal }) {
     {can("ar:customer:read") && <Metric label="Customers" value={total(data.customers)} note="Customer records" icon={Users} onClick={() => setSection("AR · Receivables")}/>}
     {can("supplier:read") && <Metric label="Suppliers" value={total(data.suppliers)} note="Supplier directory" icon={Building2} onClick={() => setSection("AP · Payables")}/>}
     <Metric label={reviewer ? "Waiting for your decision" : "My requests waiting"} value={pending.length} note={reviewer ? "Requests from other people" : "Timesheets, expenses and purchases"} icon={FileCheck2} tone="blue" onClick={() => setModal("waiting")}/>
-  </div><div className="dashboard-grid">{finance && <section className="panel cash-panel"><div className="panel-heading"><div><h2>Unpaid customer invoices</h2><p>How late they are today. Drafts are left out.</p></div><button className="text-link" onClick={() => setSection("AR · Receivables")}>View receivables <ArrowUpRight size={14}/></button></div>{main ? <><div className="cash-total">{money(main.total, main.currency)}<span>{count(main.invoices, "invoice")} not fully paid</span></div><ul className="age-bars">{main.ages.map((age, i) => <li key={age.label}><span>{age.label}</span><div aria-hidden="true"><i className={i ? "late" : ""} style={{ width: `${(age.amount / main.total) * 100}%` }}/></div><b>{money(age.amount, main.currency)}</b></li>)}</ul>{otherCurrencies.length > 0 && <small className="field-help">In other currencies: {otherCurrencies.map(entry => money(entry.total, entry.currency)).join(", ")}. Amounts are not converted.</small>}{partial && <small className="field-help">Covers the newest {LIST_LIMIT} invoices only. The ageing report under Receivables covers all of them.</small>}</> : <Empty text={loading ? "Loading invoices…" : "No unpaid invoices. Issued invoices that customers still have to pay appear here."}/>}</section>}<section className="panel action-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks across your workspace</p></div></div><div className="action-grid">{actions.map(([label,Icon,action])=><button key={label} onClick={() => MODULE_INFO[action] ? setSection(action) : setModal(action)}><span><Icon size={18}/></span><b>{label}</b><ArrowUpRight size={14}/></button>)}</div></section><section className="panel approvals-panel"><div className="panel-heading"><div><h2>Needs your attention</h2><p>{reviewer ? "Requests that wait for your decision" : "Your requests that wait for a decision"}</p></div><span className="count-pill">{pending.length}</span></div>{pending.length ? <><WaitingRows items={pending.slice(0, 5)} onOpen={setSection}/>{pending.length > 5 && <button className="text-link" onClick={() => setModal("waiting")}>Show all {pending.length}</button>}</> : <Empty text={loading ? "Loading…" : reviewer ? "Nothing waits for your decision." : "None of your requests is waiting."}/>}</section><section className="panel module-panel"><div className="panel-heading"><div><h2>Your pages</h2><p>The pages you are likely to use most</p></div></div><div className="module-list">{modules.map(([title,sub,Icon])=><button key={title} onClick={() => setSection(title)}><span className="module-icon"><Icon size={18}/></span><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15}/></button>)}</div></section></div></>;
+  </div><div className="dashboard-grid">{finance && <section className="panel cash-panel"><div className="panel-heading"><div><h2>Unpaid customer invoices</h2><p>How late they are today. Drafts are left out.</p></div><button className="text-link" onClick={() => setSection("AR · Receivables")}>View receivables <ArrowUpRight size={14}/></button></div>{main ? <><div className="cash-total">{money(main.total, main.currency)}<span>{count(main.invoices, "invoice")} not fully paid</span></div><ul className="age-bars">{main.ages.map((age, i) => <li key={age.label}><span>{age.label}</span><div aria-hidden="true"><i className={i ? "late" : ""} style={{ width: `${(age.amount / main.total) * 100}%` }}/></div><b>{money(age.amount, main.currency)}</b></li>)}</ul>{otherCurrencies.length > 0 && <small className="field-help">In other currencies: {otherCurrencies.map(entry => money(entry.total, entry.currency)).join(", ")}. Amounts are not converted.</small>}{partial && <small className="field-help">Covers the newest {LIST_LIMIT} invoices only. The ageing report under Receivables covers all of them.</small>}</> : <Empty text={"No unpaid invoices. Issued invoices that customers still have to pay appear here."}/>}</section>}<section className="panel action-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks across your workspace</p></div></div><div className="action-grid">{actions.map(([label,Icon,action])=><button key={label} onClick={() => MODULE_INFO[action] ? setSection(action) : setModal(action)}><span><Icon size={18}/></span><b>{label}</b><ArrowUpRight size={14}/></button>)}</div></section><section className="panel approvals-panel"><div className="panel-heading"><div><h2>Needs your attention</h2><p>{reviewer ? "Requests that wait for your decision" : "Your requests that wait for a decision"}</p></div><span className="count-pill">{pending.length}</span></div>{pending.length ? <><WaitingRows items={pending.slice(0, 5)} onOpen={setSection}/>{pending.length > 5 && <button className="text-link" onClick={() => setModal("waiting")}>Show all {pending.length}</button>}</> : <Empty text={reviewer ? "Nothing waits for your decision." : "None of your requests is waiting."}/>}</section><section className="panel module-panel"><div className="panel-heading"><div><h2>Your pages</h2><p>The pages you are likely to use most</p></div></div><div className="module-list">{modules.map(([title,sub,Icon])=><button key={title} onClick={() => setSection(title)}><span className="module-icon"><Icon size={18}/></span><span><b>{title}</b><small>{sub}</small></span><ArrowUpRight size={15}/></button>)}</div></section></div></>;
 }
 
 

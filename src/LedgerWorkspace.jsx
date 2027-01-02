@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { today } from "./timeZones.js";
 import { useCreateRequest } from "./useCreateRequest.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 // General ledger panel over /api/v1/gl: chart of accounts, periods, journals (maker-checker posting, reversal) and trial balance.
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
@@ -10,7 +11,7 @@ const blankEntry = () => ({ entry_date: today(), currency: "INR", description: "
 const sum = (lines, key) => lines.reduce((total, line) => total + Math.round(Number(line[key] || 0) * 100), 0) / 100;
 
 function useList(api, path, enabled) {
-  const [state, setState] = useState({ rows: [], loading: false, error: "" });
+  const [state, setState] = useState({ rows: [], loading: !!enabled, error: "" });
   const load = useCallback(async () => {
     if (!enabled) return;
     setState(s => ({ ...s, loading: true, error: "" }));
@@ -66,7 +67,7 @@ export default function LedgerPanel({ api, claims, connected }) {
 
     {can("gl:account:read") && <section className="panel list-panel" aria-label="Chart of accounts">
       <div className="list-heading"><div><h2>Chart of accounts</h2><p>Accounts are entered by the organization; nothing is seeded.</p></div>
-        <button className="btn btn-quiet" onClick={accounts.reload} disabled={accounts.loading}><RefreshCw size={14}/>Refresh</button></div>
+        <RefreshButton onClick={accounts.reload} loading={accounts.loading}/></div>
       {accounts.error && <div className="notice" role="alert">{accounts.error}</div>}
       {can("gl:account:write") && <form className="workforce-fields" aria-label="Add account" onSubmit={e => { e.preventDefault(); run(async () => { await post("/api/v1/gl/accounts", account); setAccount({ code: "", name: "", account_type: account.account_type }); }, "Account created.", accounts); }}>
         <label>Code<input required value={account.code} onChange={e => setAccount({ ...account, code: e.target.value })}/></label>
@@ -75,7 +76,7 @@ export default function LedgerPanel({ api, claims, connected }) {
           {["asset", "liability", "equity", "income", "expense"].map(t => <option key={t} value={t}>{t}</option>)}</select></label>
         <button className="btn btn-primary" disabled={busy}><Plus size={14}/>Add account</button>
       </form>}
-      {!accounts.rows.length ? <div className="admin-empty"><b>No accounts</b><span>Create the chart of accounts to start posting.</span></div>
+      {accounts.loading && !accounts.rows.length ? <Skeleton rows={3}/> : !accounts.rows.length ? <div className="admin-empty"><b>No accounts</b><span>Create the chart of accounts to start posting.</span></div>
         : <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Normal balance</th><th>Postable</th></tr></thead>
           <tbody>{accounts.rows.map(a => <tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{a.account_type}</td><td>{a.normal_balance}</td><td>{a.is_postable ? "Yes" : "Header"}</td></tr>)}</tbody></table></div>}
     </section>}
@@ -88,7 +89,7 @@ export default function LedgerPanel({ api, claims, connected }) {
         <label>End<input required type="date" value={period.end_date} onChange={e => setPeriod({ ...period, end_date: e.target.value })}/></label>
         <button className="btn btn-primary" disabled={busy}><Plus size={14}/>Add period</button>
       </form>}
-      {!periods.rows.length ? <div className="admin-empty"><b>No periods</b><span>Create a period before posting.</span></div>
+      {periods.loading && !periods.rows.length ? <Skeleton rows={3}/> : !periods.rows.length ? <div className="admin-empty"><b>No periods</b><span>Create a period before posting.</span></div>
         : <div className="table-wrap"><table><thead><tr><th>Period</th><th>From</th><th>To</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{periods.rows.map(p => <tr key={p.id}><td>{p.code}</td><td>{p.start_date}</td><td>{p.end_date}</td><td>{p.status}</td>
             <td>{p.status === "Open" && can("gl:period:close") && <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => post(`/api/v1/gl/periods/${p.id}/close`), `Period ${p.code} closed.`, periods)}>Close</button>}</td></tr>)}</tbody></table></div>}
@@ -115,7 +116,7 @@ export default function LedgerPanel({ api, claims, connected }) {
         <button type="button" className="btn btn-quiet" onClick={() => setEntry({ ...entry, lines: [...entry.lines, blankLine()] })}><Plus size={14}/>Add line</button>
         <button className="btn btn-primary" disabled={busy || debits !== credits || debits === 0}>Save draft</button>
       </form>}
-      {!journals.rows.length ? <div className="admin-empty"><b>No journals</b><span>Nothing has been entered yet.</span></div>
+      {journals.loading && !journals.rows.length ? <Skeleton rows={3}/> : !journals.rows.length ? <div className="admin-empty"><b>No journals</b><span>Nothing has been entered yet.</span></div>
         : <div className="table-wrap"><table><thead><tr><th>Number</th><th>Date</th><th>Description</th><th>Currency</th><th>Total</th><th>Status</th><th>Lines</th><th>Actions</th></tr></thead>
           <tbody>{journals.rows.map(j => <tr key={j.id}><td>{j.journal_number}</td><td>{j.entry_date}</td><td>{j.description}</td><td>{j.currency}</td><td>{j.total}</td>
             <td>{j.status}{j.reversed_by_id ? " (reversed)" : ""}</td>
@@ -126,9 +127,9 @@ export default function LedgerPanel({ api, claims, connected }) {
 
     {can("gl:report:read") && <section className="panel list-panel" aria-label="Trial balance">
       <div className="list-heading"><div><h2>Trial balance</h2><p>Posted journals only, per currency.</p></div>
-        <button className="btn btn-quiet" onClick={trial.reload} disabled={trial.loading}><RefreshCw size={14}/>Refresh</button></div>
+        <RefreshButton onClick={trial.reload} loading={trial.loading}/></div>
       {trial.error && <div className="notice" role="alert">{trial.error}</div>}
-      {!(trial.rows[0]?.currencies || []).length ? <div className="admin-empty"><b>No postings</b><span>The trial balance is empty.</span></div>
+      {trial.loading && !trial.rows.length ? <Skeleton rows={3}/> : !(trial.rows[0]?.currencies || []).length ? <div className="admin-empty"><b>No postings</b><span>The trial balance is empty.</span></div>
         : trial.rows[0].currencies.map(c => <div className="table-wrap" key={c.currency}><table><caption>{c.currency} - {c.balanced ? "balanced" : "NOT balanced"}</caption>
           <thead><tr><th>Account</th><th>Debit balance</th><th>Credit balance</th></tr></thead>
           <tbody>{c.accounts.map(r => <tr key={r.account_id}><td>{r.code} {r.name}</td><td>{r.balance_debit}</td><td>{r.balance_credit}</td></tr>)}

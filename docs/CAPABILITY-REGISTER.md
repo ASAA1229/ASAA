@@ -126,7 +126,7 @@
 | ASAA-GRC-05 | Access reviews and recertification | SailPoint, SAP Access Control | `asaa_governance/administration.py`, `tests/test_administration.py` | Implemented | - | P1 | - |
 | ASAA-GRC-06 | Delegation of authority and decision register | SAP GRC | `asaa_governance/authority.py`, `tests/test_authority_register.py` | Implemented | - | P1 | - |
 | ASAA-GRC-07 | Segregation of duties (maker-checker on approvals) | SAP Access Control | maker-checker checks across modules; GL tests check maker != poster | Implemented | No cross-module SoD conflict matrix | P0 | - |
-| ASAA-GRC-08 | Data retention and legal hold | ServiceNow, OpenText | `retention_rule` register, `scripts/purge_integration_events.py`, `tests/test_integration_retention.py` | Partial | Retention enforced for integration events only | P2 | - |
+| ASAA-GRC-08 | Data retention and legal hold | ServiceNow, OpenText | `asaa_privacy` (notice, requests, export, erasure, legal holds, retention periods), `retention_rule` register, `scripts/purge_integration_events.py`; `tests/test_privacy.py`, `tests/e2e/privacy.spec.js` | Partial | Retention periods apply when an erasure is approved; no job deletes records by itself. Customers and suppliers are not covered | P2 | - |
 | ASAA-GRC-09 | Internal audit management | ServiceNow Audit | none | Missing | Audit engagements, findings | P2 | GRC-02 |
 | ASAA-BI-01 | Operational reports (headcount, payroll summary, project status) | Workday reports | `asaa_reports/operational.py`, `tests/test_operational_reports.py` | Implemented | - | P1 | - |
 | ASAA-BI-02 | Summary dashboard with lineage and freshness | Power BI | `asaa_reports/api.py`, `asaa_reports/lineage.py`, `tests/test_reports_and_audit_view.py` | Implemented | - | P1 | - |

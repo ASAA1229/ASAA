@@ -21,7 +21,9 @@ export function focusForm(selector, missing, waitMs = 10000) {
   const timer = setInterval(() => {
     const target = document.querySelector(selector);
     const field = target?.matches("form") ? target.querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])") : target;
-    if (field) { clearInterval(timer); target.scrollIntoView?.({ block: "center" }); field.focus({ preventScroll: true }); }
+    const folded = field?.closest(".form-fold")?.querySelector(".form-fold-toggle[aria-expanded=false]");
+    if (folded) folded.click(); // folded on a phone: open it now, reach the field on the next round
+    else if (field) { clearInterval(timer); target.scrollIntoView?.({ block: "center" }); field.focus({ preventScroll: true }); }
     else if (Date.now() - started > waitMs) { clearInterval(timer); missing(); }
   }, 60);
   return () => clearInterval(timer);
