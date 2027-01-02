@@ -1,9 +1,10 @@
 // "Privacy & data retention": personal-data requests, erasure with a second person, legal holds, retention periods and the privacy notice.
 import { useCallback, useEffect, useState } from "react";
-import { Clock3, FileText, Lock, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
+import { Clock3, FileText, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { RecordSelect, employeeName, useOptions } from "./RecordSelect.jsx";
 import { has } from "./pageAccess.js";
 import { count, day, statusClass as badge } from "./format.js";
+import { RefreshButton, Skeleton } from "./ui.jsx";
 
 export const KINDS = { access: "Copy of the data", correction: "Correction", erasure: "Erasure" };
 const Heading = ({ icon: Icon, title, text, children }) => <div className="people-panel-heading"><div className="people-heading-icon"><Icon size={18}/></div><div><h2>{title}</h2><p>{text}</p></div>{children}</div>;
@@ -43,6 +44,7 @@ export default function PrivacyWorkspace({ api, claims }) {
   const reads = can("privacy:request:read");
   const work = useWork(api, { ...(reads && { requests: "/api/v1/privacy/requests", holds: "/api/v1/privacy/holds", retention: "/api/v1/privacy/retention" }), ...(can("privacy:notice:write") && { notices: "/api/v1/privacy/notices" }) });
   const { requests, holds, retention, notices } = work.data;
+  if (work.loading && !Object.keys(work.data).length) return <div className="people-workspace"><section className="people-panel"><Skeleton rows={6}/></section></div>;
   return <div className="people-workspace">
     <Messages error={work.error} notice={work.notice}/>
     {reads && <Requests api={api} can={can} work={work} requests={requests || []}/>}
@@ -89,7 +91,7 @@ function Requests({ api, can, work, requests }) {
   };
   const shown = opened && requests.find(row => row.id === opened.id);
   return <section className="people-panel"><Heading icon={UserRound} title="Requests about personal data" text="A person asks under My work, or you add the request here. An erasure needs a second person and cannot be undone.">
-    <button className="btn btn-quiet heading-action" onClick={work.load} disabled={work.loading}><RefreshCw size={14}/>Refresh</button></Heading>
+    <RefreshButton onClick={work.load} loading={work.loading}/></Heading>
     {(can("privacy:request:write") || can("privacy:hold:write")) && <form className="people-form" aria-label="Personal-data request" onSubmit={start}>
       <label className="people-field">Person<RecordSelect rows={employees} text={employeeName} value={form.employee_id} onChange={value => setForm(current => ({ ...current, employee_id: value }))} empty="No employees yet"/></label>
       <label className="people-field">What is needed<select value={form.kind} onChange={set("kind")}>{can("privacy:request:write") && Object.entries(KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}{can("privacy:hold:write") && <option value="hold">Legal hold (block erasure)</option>}</select></label>

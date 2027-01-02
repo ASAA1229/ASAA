@@ -40,9 +40,9 @@ for (const width of [1280, 375, 320]) for (const [role, names] of Object.entries
     for (const name of names) {
       await open(page, name);
       await page.waitForTimeout(300); // the phone menu slides away
+      await settled(page);
       expect(await smallText(page), `${name}: text under 12 px`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} is wider than the screen`).toBeLessThanOrEqual(0);
-      await settled(page);
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map(v => `${v.id}: ${v.nodes.map(node => node.target.join(" ")).slice(0, 5).join(" | ")}`), name).toEqual([]);
     }

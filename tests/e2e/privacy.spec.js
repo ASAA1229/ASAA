@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { settled } from "./settled.js";
 
 // The whole path against the live local API: notice, request by the person, legal hold, second person, erasure. At desktop and phone width.
 const API = "http://127.0.0.1:8765";
@@ -20,6 +21,7 @@ async function open(page, name) {
   await page.locator("nav").getByRole("button", { name, exact: true }).click();
 }
 async function fits(page, label) {
+  await settled(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${label} is wider than the screen`).toBeLessThanOrEqual(0);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]).analyze();
   expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 4).join(" | ")}`), `axe on ${label}`).toEqual([]);

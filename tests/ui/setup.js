@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll } from "vitest";
 import { cleanup } from "@testing-library/react";
 
-// Pages arrive as separate files. The page tests are about the pages, so these are fetched once up front; lazy-pages.test.jsx covers the waiting.
+// Pages arrive as separate files. The page tests are about the pages, so these are fetched once up front; smooth-navigation.test.jsx covers the waiting.
 import { MODULE_GROUPS } from "../../src/workspaces/registry.js";
 import { preloadPage } from "../../src/lazyPages.jsx";
 beforeAll(() => Promise.all(MODULE_GROUPS.flatMap(group => group.items).map(item => preloadPage(item.name))));
