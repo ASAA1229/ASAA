@@ -53,6 +53,28 @@ describe("privacy notice", () => {
     expect(screen.getByText(/You confirmed this version on/)).toBeInTheDocument();
   });
 
+  it("is not opened again by Refresh for someone who closed it in this visit, but a new version is", async () => {
+    let id = "n1", asleep = false;
+    const calls = await signIn(EMPLOYEE, { [`GET ${P}/notice`]: () => ({ notice: { ...NOTICE, id }, accepted_at: null }), "GET /api/v1/me": () => (asleep ? respond(502, {}) : { subject: "u1", organization_id: "org-a" }) });
+    const asked = () => calls.filter(call => call.path === `${P}/notice`).length;
+    await userEvent.click(within(await screen.findByRole("dialog", { name: NOTICE.title })).getByRole("button", { name: "Later" }));
+    const refresh = () => userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await refresh();
+    await waitFor(() => expect(asked()).toBe(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    asleep = true; // the server falls asleep and comes back
+    await refresh();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    asleep = false;
+    await userEvent.click(retry);
+    await screen.findByText("API connected");
+    await waitFor(() => expect(asked()).toBeGreaterThan(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    id = "n2";
+    await refresh();
+    expect(await screen.findByRole("dialog", { name: NOTICE.title })).toBeInTheDocument();
+  });
+
   it.each([["confirmed", { notice: NOTICE, accepted_at: "2026-12-30T07:00:00Z" }], ["not published", { notice: null, accepted_at: null }], ["missing on an older server", respond(404, { detail: "Not Found" })]])("does not interrupt anybody when it is %s", async (_, answer) => {
     const calls = await signIn(EMPLOYEE, { [`GET ${P}/notice`]: answer });
     await waitFor(() => expect(calls.some(call => call.path === `${P}/notice`)).toBe(true));

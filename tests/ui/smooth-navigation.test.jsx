@@ -7,7 +7,7 @@ import { PageBoundary, PageGate, createChunk } from "../../src/lazyPages.jsx";
 import { slideIn } from "../../src/motion.js";
 import { pageAddress, pageAt, rememberAddress, takeAddress } from "../../src/pageUrl.js";
 import { MODULE_GROUPS } from "../../src/workspaces/registry.js";
-import { axeViolations, makeToken, mockApi } from "./helpers.js";
+import { axeViolations, makeToken, mockApi, respond } from "./helpers.js";
 
 const permissions = ["hr:employee:read", "hr:employee:write", "supplier:read", "supplier:write"];
 const person = (id, name) => ({ id, first_name: name, last_name: "Test", employment_type: "Employee", status: "Active" });
@@ -95,6 +95,60 @@ describe("the short memory for reads", () => {
   });
 });
 
+describe("an answer that arrives after the account changed", () => {
+  const signOut = async () => { fireEvent.click(screen.getByRole("button", { name: "Settings and account" })); fireEvent.click(await screen.findByRole("button", { name: "Sign out" })); };
+  /** Hold back the answers to one person's calls; `release` lets them arrive. */
+  function holdBack(value, paths) {
+    const quick = globalThis.fetch, waiting = [];
+    globalThis.fetch = (url, options) => (options?.headers?.Authorization === `Bearer ${value}` && paths.includes(new URL(url).pathname)
+      ? new Promise(resolve => { waiting.push(() => resolve(quick(url, options))); }) : quick(url, options));
+    return { waiting, release: () => act(async () => { waiting.splice(0).forEach(answer => answer()); await new Promise(resolve => setTimeout(resolve, 20)); }) };
+  }
+  const start = async value => {
+    fireEvent.change(await screen.findByPlaceholderText(/Paste a development access token/), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: /Connect with development token/ }));
+  };
+  const supplier = name => [{ id: name, legal_name: name, status: "Active" }];
+
+  it.each([["the account", "/api/v1/me"], ["the lists", "/api/v1/ap/suppliers"]])("is ignored for %s", async (_, path) => {
+    let whose = "first";
+    mockApi(routes({ "GET /api/v1/me": () => ({ subject: whose, organization_id: `org-${whose}`, permissions }), "GET /api/v1/ap/suppliers": () => supplier(`Supplier of ${whose}`) }));
+    const first = makeToken({ sub: "u1", permissions }), held = holdBack(first, [path]);
+    render(<App />); await start(first);
+    await waitFor(() => expect(held.waiting).toHaveLength(1));
+    await signOut();
+    whose = "second";
+    await connect(makeToken({ sub: "u2", permissions }));
+    await open("AP · Payables"); await screen.findByText("Supplier of second");
+    whose = "first";
+    await held.release();
+    expect(screen.getByText("Supplier of second")).toBeInTheDocument();
+    expect(screen.queryByText("Supplier of first")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings and account" }));
+    expect(screen.getByText("Organization org-second")).toBeInTheDocument();
+  });
+
+  it("does not sign the next person out when it is a refusal", async () => {
+    let answer = { subject: "u1", organization_id: "org-a", permissions };
+    mockApi(routes({ "GET /api/v1/me": () => answer }));
+    const first = token("u1"), held = holdBack(first, ["/api/v1/me"]);
+    render(<App />); await start(first);
+    await waitFor(() => expect(held.waiting).toHaveLength(1));
+    await signOut();
+    await connect(token("u2"));
+    answer = respond(401, { detail: "Token expired" });
+    await held.release();
+    expect(screen.getByText("API connected")).toBeInTheDocument();
+    expect(screen.queryByText(/was not accepted/)).toBeNull();
+  });
+
+  it("still tells a person that their own sign-in was refused", async () => {
+    mockApi(routes({ "GET /api/v1/me": respond(401, { detail: "Token expired" }) }));
+    render(<App />); await start(token("u1"));
+    expect(await screen.findByText("The access token was not accepted by the API.")).toBeInTheDocument();
+  });
+});
+
 describe("page addresses", () => {
   it("gives every page its own address", () => {
     const names = MODULE_GROUPS.flatMap(group => group.items).map(item => item.name);
@@ -121,6 +175,23 @@ describe("page addresses", () => {
     expect(takeAddress()).toBe("/?page=my-work");
     expect(takeAddress()).toBeNull();
     for (const bad of ["https://evil.example", "//evil.example/x", "javascript:alert(1)"]) { sessionStorage.setItem("asaa.return.v1", bad); expect(takeAddress(), bad).toBeNull(); }
+  });
+});
+
+describe("the page remembered for signing in", () => {
+  it("survives a silent sign-in that failed: the front door does not replace it, another page does", () => {
+    sessionStorage.clear();
+    window.history.replaceState({}, "", pageAddress("My work"));
+    rememberAddress(); // the silent attempt leaves from here
+    window.history.replaceState({}, "", "/"); // and comes back to the front door without a sign-in
+    rememberAddress(); // the person selects Sign in
+    expect(takeAddress()).toBe("/?page=my-work");
+    rememberAddress();
+    expect(takeAddress()).toBe("/");
+    sessionStorage.setItem("asaa.return.v1", "/?page=my-work");
+    window.history.replaceState({}, "", pageAddress("My team"));
+    rememberAddress();
+    expect(takeAddress()).toBe("/?page=my-team");
   });
 });
 

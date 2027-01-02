@@ -16,7 +16,9 @@ const RETURN_KEY = "asaa.return.v1";
 export function rememberAddress() {
   const { pathname, search } = window.location;
   const page = pageAt({ path: pathname, query: new URLSearchParams(search) });
-  try { sessionStorage.setItem(RETURN_KEY, page === "Expenses" ? pathname : pageAddress(page)); } catch { /* storage unavailable */ }
+  const address = page === "Expenses" ? pathname : pageAddress(page);
+  // After a silent sign-in that failed the person is at the front door, while the page they were on is still remembered: keep that one.
+  try { if (address !== "/" || !sessionStorage.getItem(RETURN_KEY)) sessionStorage.setItem(RETURN_KEY, address); } catch { /* storage unavailable */ }
 }
 export function forgetAddress() { try { sessionStorage.removeItem(RETURN_KEY); } catch { /* storage unavailable */ } }
 /** The remembered address, once. Only addresses of this portal's own pages are returned. */

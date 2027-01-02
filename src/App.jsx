@@ -117,6 +117,9 @@ function App() {
   // (for example each "waking" tick) used to re-fire every mounted panel's request and restart the /health poll in a loop.
   const apiBaseRef = useRef(apiBase);
   apiBaseRef.current = apiBase;
+  const tokenRef = useRef(token); // the sign-in of this moment, for answers that arrive after it changed
+  tokenRef.current = token;
+  const refusedToken = useRef(""); // the sign-in the API ended last
   const lifetime = useRef(null);
   useEffect(() => { const controller = new AbortController(); lifetime.current = controller; return () => controller.abort(); }, []);
   const api = useCallback(async (path, options = {}) => {
@@ -154,7 +157,8 @@ function App() {
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      if (response.status === 401) {
+      if (response.status === 401 && tokenRef.current === token) { // a late refusal of an earlier sign-in must not end this one
+        refusedToken.current = token;
         setToken(""); setTokenInput(""); setConnected(false);
         setData(EMPTY_DATA);
       }
@@ -168,8 +172,12 @@ function App() {
   }, [token, cache, reloads]);
 
   const privacy = usePrivacyNotice(api, connected && !!token);
-  const askPrivacy = !!privacy.notice && !privacy.acceptedAt;
-  useEffect(() => { if (askPrivacy) setModal(current => current || "privacy"); }, [askPrivacy, privacy.notice]);
+  // Asked once per visit and version: whoever closed it is not interrupted again by Refresh or a server that was asleep.
+  const noticeToConfirm = privacy.notice && !privacy.acceptedAt ? privacy.notice.id : "";
+  const closedNotice = useRef("");
+  useEffect(() => { if (!token) closedNotice.current = ""; }, [token]);
+  useEffect(() => { if (noticeToConfirm && closedNotice.current !== `${token} ${noticeToConfirm}`) setModal(current => current || "privacy"); }, [noticeToConfirm, token]);
+  const closeModal = () => { if (modal === "privacy") closedNotice.current = `${token} ${noticeToConfirm}`; setModal(""); };
 
   const refresh = async () => {
     if (!token) return;
@@ -186,19 +194,23 @@ function App() {
     const granted = new Set(Array.isArray(claims.permissions) ? claims.permissions : []);
     const jobs = [...permittedJobs.filter(([, , permission]) => granted.has(permission)).map(([key, path, , label]) => [key, `${path}?limit=${LIST_LIMIT}`, label]), ...decisionRequests(claims)];
     let unauthorized = false;
+    // Somebody signed out or in meanwhile: this answer belongs to nobody on screen. A sign-in that the API just refused still gets its message.
+    const replaced = () => tokenRef.current !== token && (tokenRef.current !== "" || refusedToken.current !== token);
     setUnreachable(false);
     // The lists are asked for together with the account, but the session counts as connected only once the API has accepted the token.
     const lists = jobs.map(async ([key, path, label]) => {
       try { return [key, await api(path)]; }
       catch (e) { if (e.status === 401) unauthorized = true; return [key, [], `${label}: ${e.message}`]; }
     });
-    try { setMe(await api("/api/v1/me")); }
+    try { const account = await api("/api/v1/me"); if (replaced()) return; setMe(account); }
     catch (e) {
+      if (replaced()) return;
       if (e.status === 401) unauthorized = true;
       else if (isWakeFailure(e)) { setConnected(false); setUnreachable(true); setLoading(false); setError(e.message); return; }
     }
     if (unauthorized) { setLoading(false); setError("The access token was not accepted by the API."); return; }
     const results = await Promise.all(lists);
+    if (replaced()) return;
     // A 401 already cleared the session in api(); do not report a connected state for an expired token.
     if (unauthorized) { setLoading(false); return; }
     const next = Object.fromEntries(results.map(([key, value]) => [key, Array.isArray(value) ? value : []]));
@@ -218,7 +230,7 @@ function App() {
   };
   // refresh closes over the current token/claims; it must only re-run when the token changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (token) refresh(); }, [token]);
+  useEffect(() => { setMe(null); setData(EMPTY_DATA); setConnected(false); if (token) refresh(); else setLoading(false); }, [token]);
   // Start waking a sleeping hosted API while the user is still signing in (production builds only).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (import.meta.env.PROD) prewarmApi(apiBase); }, []);
@@ -327,7 +339,7 @@ function App() {
           {(waking > 0 || slow) && <div className="notice notice-waking" role="status" aria-live="polite"><RefreshCw size={16} className="spin"/><span><b>Waking the ASAA server…</b> It pauses when nobody uses it, so the first load can take up to a minute. This page continues by itself.</span></div>}
           {error && <div className="notice" role="alert"><Activity size={16}/><span>{error}</span>{unreachable && <button className="btn btn-quiet" onClick={() => { resetApiWake(apiBase); refresh(); }} disabled={loading || waking > 0}><RefreshCw size={15}/> Retry</button>}</div>}
           <div className="page" ref={pageRef}>
-          {token && !canOpen(section, claims) ? <section className="panel list-panel"><div className="admin-empty"><ShieldCheck/><b>This page is not part of your role</b><span>Ask the owner or HR if you need it for your work.</span><button className="btn btn-quiet" onClick={() => setSection("Overview")}>Go to Overview</button></div></section> : firstLoad && LIST_PAGES.includes(section) ? (loading && <PageSkeleton label="Loading your records…"/>) : <PageBoundary key={section}><PageGate chunks={chunksFor(section)}>
+          {token && !canOpen(section, claims) ? <section className="panel list-panel"><div className="admin-empty"><ShieldCheck/><b>This page is not part of your role</b><span>Ask the owner or HR if you need it for your work.</span><button className="btn btn-quiet" onClick={() => setSection("Overview")}>Go to Overview</button></div></section> : firstLoad && LIST_PAGES.includes(section) ? (loading && <PageSkeleton label="Loading your records…"/>) : <PageBoundary key={`${section} ${claims.org_id} ${claims.sub}`}><PageGate chunks={chunksFor(section)}>
           {section === "Overview" && (token ? <Overview claims={claims} data={data} stats={stats} setSection={setSection} setModal={setModal}/> : <PreviewOverview setSection={setSection}/>)}
           {section === "AR · Receivables" && (token ? <ReceivablesWorkspace customers={data.customers} invoices={data.invoices} receipts={data.receipts} api={api} claims={claims} onChanged={refresh} onAddCustomer={() => setModal("customer")}/> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
           {section === "AP · Payables" && (token ? <><SupplierWorkspace suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/><ProcurementWorkspace requests={data.purchaseRequests} suppliers={data.suppliers} api={api} claims={claims} onChanged={refresh}/></> : <ModuleWorkspace name={section} connected={false} setSection={setSection}/>)}
@@ -373,9 +385,9 @@ function App() {
       </div>
     </main>
 
-    {modal && (modal !== "privacy" || privacy.notice) && <Modal title={modal === "privacy" ? privacy.notice.title : MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
+    {modal && (modal !== "privacy" || privacy.notice) && <Modal title={modal === "privacy" ? privacy.notice.title : MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={closeModal}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
-       modal === "privacy" ? <PrivacyNoticeDialog {...privacy} onClose={() => setModal("")}/> :
+       modal === "privacy" ? <PrivacyNoticeDialog {...privacy} onClose={closeModal}/> :
        modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
        modal === "waiting" ? <WaitingList signedIn={!!token} decisions={decisions} mine={mine} reviewer={decides(claims)} onOpen={page => { setModal(""); setSection(page); }}/> :
        modal === "outline" ? <div className="outline-list">{outline.map((title, index) => <button key={`${title}-${index}`} onClick={() => { setModal(""); setTimeout(() => goToSection("main-content", index)); }}>{title}</button>)}</div> :
