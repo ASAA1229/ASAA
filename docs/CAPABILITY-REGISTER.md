@@ -202,3 +202,8 @@ Of the 41 Implemented rows, four were added in this change (FIN-01 to FIN-04, th
 
 - 2026-12-20, local Windows, Python 3.12.10, pinned `constraints.txt`: results as in "Test evidence" above. New tests in this change: `tests/test_general_ledger.py` (20 cases), `tests/test_migration_0035_general_ledger.py` (SQLite, plus PostgreSQL when configured) and `tests/ui/ledger-workspace.test.jsx` (4 cases).
 - GitHub Actions on `new` head `88136e7`: ASAA Web CI push run 50503850852 succeeded. On the previous code head `08781dc`, API quality, PostgreSQL integration and Web CI all succeeded. Organization gates fail on pull requests at the change-control step (owner label gate). That is a process gate, not a code defect.
+
+
+## Evidence synchronization note — 2027-01-02
+
+2027-01-02 documentation sync: latest main commit 50af0133. Existing capability classifications/counts are retained because the new PRs (#115, #114, #113) are open and do not establish merged capability acceptance. Reassess the enterprise inventory under issue #65 using implementation and test evidence.
