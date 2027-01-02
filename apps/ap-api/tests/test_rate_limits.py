@@ -75,10 +75,10 @@ def test_allowances_are_separate_per_person_area_and_kind(client, limits):
     assert [client.get(suppliers, headers=asha).status_code for _ in range(2)] == [200, 429]
 
 
-def test_calls_without_a_valid_sign_in_are_limited_by_address_and_never_block_a_signed_in_person(client, limits):
+def test_calls_without_a_sign_in_are_limited_by_address_and_never_block_a_signed_in_person(client, limits):
     clock = limits(rate_limit_anonymous_per_minute=6, rate_limit_anonymous_burst=3)
     url = "/api/v1/ap/suppliers"
-    answers = [client.get(url), client.get(url, headers={"Authorization": "Bearer nonsense"}), client.get("/api/v1/me"), client.get(url)]
+    answers = [client.get(url), client.get("/api/v1/me"), client.get(url), client.get(url)]
     assert [a.status_code for a in answers] == [401, 401, 401, 429]
     assert answers[-1].headers["retry-after"] == "10" and answers[-1].json()["detail"]["code"] == "too_many_requests"
     assert client.get("/.well-known/asaa-service").status_code == 429
@@ -86,6 +86,15 @@ def test_calls_without_a_valid_sign_in_are_limited_by_address_and_never_block_a_
     assert [client.get("/health").status_code for _ in range(20)] == [200] * 20
     clock[0] += 10
     assert client.get("/.well-known/asaa-service").status_code == 200
+
+
+def test_an_expired_session_always_gets_its_401(client, limits):
+    """All callers can share one address behind a proxy. The portal returns to the sign-in on 401 only."""
+    limits(rate_limit_anonymous_per_minute=6, rate_limit_anonymous_burst=2)
+    url, refused = "/api/v1/ap/suppliers", {"Authorization": "Bearer expired"}
+    assert [client.get(url, headers=refused).status_code for _ in range(10)] == [401] * 10
+    assert [client.get(url).status_code for _ in range(3)] == [401, 401, 429]  # the refused sign-ins used nothing up
+    assert client.get(url, headers=refused).status_code == 401
 
 
 def test_a_browser_can_read_the_refusal(client, limits):
