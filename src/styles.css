@@ -335,3 +335,11 @@ ul.help-text{padding-left:20px;display:grid;gap:6px}
 .settings-card>button{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--text);font-size:14px;text-align:left}
 .settings-card>button:hover,.settings-card>button:focus-visible{background:#252c39}
 @media(max-width:800px){.settings-card>button{min-height:44px}}
+.posting-area{border-top:1px solid var(--border);padding:10px 0}
+.posting-area>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:14px}
+.posting-area>summary span{color:var(--muted);font-size:13px;text-align:right}
+.posting-area>.btn{margin-top:8px}
+.journal-source{display:block;color:var(--muted);font-size:13px}
+.workforce-fields>label{min-width:0}
+.workforce-fields>label>:is(input,select){width:100%;min-width:0}
+.posting-form-actions{display:flex;flex-wrap:wrap;gap:8px}

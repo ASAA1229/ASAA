@@ -142,6 +142,7 @@ class ARInvoiceIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_version: int = Field(ge=1)
     reason: str = Field(min_length=3, max_length=500)
+    posting_date: date | None = None  # ledger date when the issue date is in a closed period; the issue date otherwise
 
 
 class ARAllocationInput(BaseModel):
@@ -158,6 +159,7 @@ class ARReceiptCreate(BaseModel):
     received_date: date
     reference: str | None = Field(default=None, max_length=160)
     method: str | None = Field(default=None, max_length=40)
+    posting_date: date | None = None  # ledger date when the received date is in a closed period; the received date otherwise
     allocations: list[ARAllocationInput] = Field(default_factory=list, max_length=100)
 
     @field_validator("currency")

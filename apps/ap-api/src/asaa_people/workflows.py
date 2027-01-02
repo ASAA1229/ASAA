@@ -11,6 +11,7 @@ from asaa_ap.models import AuditEvent
 from asaa_ap.org_time import business_today
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
+from asaa_ledger.posting import post_document
 from asaa_governance.scope import AccessScope, require_scoped_permission
 from asaa_people.scoping import check_payroll_run_scope, payroll_entry_clause
 from asaa_people.models import (
@@ -22,7 +23,7 @@ from asaa_people.schemas import (
     EmployeeDocumentCreate, EmployeeAssetCreate, EmployeeAssetReturn,
     LeaveRequestCreate, LeaveRequestReview, LeaveRequestCancel, EmployeeExitCreate,
     OnboardingTemplateStatusUpdate, OnboardingTaskAssignment,
-    CompensationDecision, PayrollRunReview, OnboardingTemplateReplace,
+    PayrollRunDecision, PayrollRunReview, OnboardingTemplateReplace,
     EmployeeDocumentStatusUpdate, PayrollEntryUpdate,
 )
 
@@ -515,13 +516,13 @@ def submit_payroll_run(run_id: str, payload: PayrollRunReview, db: Db,
 
 
 @router.post("/api/v1/payroll/runs/{run_id}/decision")
-def decide_payroll_run(run_id: str, payload: CompensationDecision, db: Db,
+def decide_payroll_run(run_id: str, payload: PayrollRunDecision, db: Db,
     principal: Annotated[Principal, Depends(require_permission("payroll:run:approve"))],
     scope: Annotated[AccessScope, Depends(require_scoped_permission("payroll:run:approve"))],
     x_correlation_id: Annotated[str | None, Header()] = None):
     run = db.scalar(select(PayrollRun).where(
         PayrollRun.id == run_id, PayrollRun.organization_id == principal.organization_id
-    ))
+    ).with_for_update())
     if not run:
         raise HTTPException(status_code=404, detail="Payroll run not found")
     check_payroll_run_scope(db, run, principal.organization_id, scope, whole=True)  # a run-level action needs every entry in scope
@@ -540,6 +541,8 @@ def decide_payroll_run(run_id: str, payload: CompensationDecision, db: Db,
     run.review_note = payload.approval_note
     audit(db, principal, "payroll_run.reviewed", "payroll_run", run.id,
           {"decision": payload.decision}, x_correlation_id)
+    if run.status == "Approved":
+        post_document(db, principal, "payroll_run.approved", run, x_correlation_id, payload.posting_date)
     db.commit()
     db.refresh(run)
     return serialize(run)

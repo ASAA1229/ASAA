@@ -21,9 +21,10 @@ from asaa_ap.org_time import org_today
 from asaa_ap.procurement_models import PurchaseRequest
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
+from asaa_ledger.posting import post_document
 from asaa_payables.models import (GoodsReceipt, GoodsReceiptLine, PaymentBatch, PaymentBatchItem, PurchaseOrder, PurchaseOrderLine,
                                   SupplierInvoice)
-from asaa_payables.schemas import (BatchCreate, BatchOut, BatchPaid, Decision, InvoiceCreate, InvoiceOut, POCreate, POOut, Reason,
+from asaa_payables.schemas import (BatchCreate, BatchOut, BatchPaid, Decision, InvoiceCreate, InvoiceDecision, InvoiceOut, POCreate, POOut, Reason,
                                    ReceiptCreate, ReceiptOut)
 
 router = APIRouter(prefix="/api/v1/ap", tags=["Accounts Payable - Purchase to Pay"])
@@ -309,7 +310,7 @@ def match_invoice(invoice_id: str, db: Db, principal: Annotated[Principal, Depen
 
 
 @router.post("/supplier-invoices/{invoice_id}/review", response_model=InvoiceOut)
-def review_invoice(invoice_id: str, payload: Decision, db: Db, principal: Annotated[Principal, Depends(require_permission("ap:invoice:review"))], x_correlation_id: Corr = None):
+def review_invoice(invoice_id: str, payload: InvoiceDecision, db: Db, principal: Annotated[Principal, Depends(require_permission("ap:invoice:review"))], x_correlation_id: Corr = None):
     row = fetch(db, SupplierInvoice, invoice_id, principal.organization_id, "Supplier invoice")
     if row.captured_by == principal.subject:
         raise HTTPException(status_code=403, detail="The person who captured an invoice cannot approve it")
@@ -321,6 +322,8 @@ def review_invoice(invoice_id: str, payload: Decision, db: Db, principal: Annota
     row.status = "Approved" if payload.decision == "approve" else "Rejected"
     row.reviewed_by, row.reviewed_at, row.review_reason = principal.subject, now(), payload.reason
     audit(db, principal, "supplier_invoice.reviewed", "supplier_invoice", row.id, {"decision": payload.decision, "reason": payload.reason, "exception_override": exception_override}, x_correlation_id)
+    if row.status == "Approved":
+        post_document(db, principal, "ap_invoice.approved", row, x_correlation_id, payload.posting_date)
     db.commit()
     db.refresh(row)
     return row
@@ -406,6 +409,7 @@ def record_payment(batch_id: str, payload: BatchPaid, db: Db, principal: Annotat
         invoice.status, invoice.paid_at = "Paid", stamp
     batch.status, batch.paid_by, batch.paid_at, batch.payment_reference = "Paid", principal.subject, stamp, payload.payment_reference
     audit(db, principal, "payment_batch.payment_recorded", "payment_batch", batch.id, {"payment_reference": payload.payment_reference, "total": str(batch.total)}, x_correlation_id)
+    post_document(db, principal, "ap_payment.recorded", batch, x_correlation_id)
     db.commit()
     db.refresh(batch)
     return batch

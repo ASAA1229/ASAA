@@ -777,7 +777,7 @@
       "story_refs": [],
       "state": "functional",
       "release_scope": "p1_pending_scope_decision",
-      "notes": "General ledger over /api/v1/gl: organization-entered chart of accounts, accounting periods with close/reopen, balanced double-entry journals with maker-checker posting and reversal, trial balance (account ledger and financial statements are API-only). Plus internal receivables reconciliation (receipts vs allocations vs invoice status) from GET /api/v1/reports/summary. No bank reconciliation; AP/AR/payroll do not post to the ledger automatically."
+      "notes": "General ledger over /api/v1/gl: organization-entered chart of accounts, accounting periods with close/reopen, balanced double-entry journals with maker-checker posting and reversal, trial balance (account ledger and financial statements are API-only). Plus internal receivables reconciliation (receipts vs allocations vs invoice status) from GET /api/v1/reports/summary. Supplier invoices and payments, customer invoices, receipts, notes and refunds, expense claims and payroll runs post their own journals once the organization has chosen and approved its posting accounts. No bank reconciliation."
     },
     {
       "name": "Financial reporting",
@@ -805,7 +805,7 @@
       ],
       "state": "partial",
       "release_scope": "first_release_p0_p1",
-      "notes": "Closed-run payroll totals per currency behind the separate payroll:accounting:read permission. No journals, tax or statutory calculation (pending owner accounting policy) and no export is implemented. Everything else the workspace name implies is not implemented."
+      "notes": "Closed-run payroll totals per currency behind the separate payroll:accounting:read permission. Approved runs post a journal under Accounting & reconciliation once payroll posting accounts are approved. No tax or statutory calculation and no export is implemented. Everything else the workspace name implies is not implemented."
     },
     {
       "name": "Legal contracts",

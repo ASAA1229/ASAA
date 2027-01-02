@@ -47,6 +47,7 @@ from asaa_integration.ecosystem import router as ecosystem_router
 from asaa_people.leave_policy import router as leave_policy_router
 from asaa_banking.api import router as banking_router
 from asaa_ledger.api import router as ledger_router
+from asaa_ledger.posting_api import router as ledger_posting_router
 from asaa_notifications.provider import InMemoryNotificationProvider, register_notification_provider
 from asaa_identity.bootstrap import register_configured_providers
 from asaa_identity import runner as identity_runner
@@ -131,6 +132,7 @@ app.include_router(integration_events_router)
 app.include_router(ecosystem_router)
 app.include_router(banking_router)
 app.include_router(ledger_router)
+app.include_router(ledger_posting_router)
 if settings.notification_provider == "memory" and settings.environment != "production":
     register_notification_provider("memory", InMemoryNotificationProvider)
 register_configured_providers(settings)

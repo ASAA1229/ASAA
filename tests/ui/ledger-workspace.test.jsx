@@ -21,7 +21,7 @@ const TRIAL = { currencies: [{ currency: "INR", balanced: true, total_debit: "10
   accounts: [{ account_id: "a1", code: "1000", name: "Cash", balance_debit: "100.00", balance_credit: "0.00" }, { account_id: "a2", code: "3000", name: "Capital", balance_debit: "0.00", balance_credit: "100.00" }] }] };
 const ALL = ["gl:account:read", "gl:account:write", "gl:period:read", "gl:period:write", "gl:period:close", "gl:journal:read", "gl:journal:write", "gl:journal:post", "gl:journal:reverse", "gl:report:read"];
 const base = { "GET /api/v1/gl/accounts": ACCOUNTS, "GET /api/v1/gl/periods": [{ id: "p1", code: "2026-12", start_date: "2026-12-01", end_date: "2026-12-31", status: "Open" }],
-  "GET /api/v1/gl/journals": [DRAFT], "GET /api/v1/gl/trial-balance": TRIAL };
+  "GET /api/v1/gl/journals": [DRAFT], "GET /api/v1/gl/trial-balance": TRIAL, "GET /api/v1/gl/posting-accounts": [], "GET /api/v1/gl/unposted-documents": [] };
 
 describe("General ledger panel", () => {
   it("shows accounts, journals and a balanced trial balance and is accessible", async () => {

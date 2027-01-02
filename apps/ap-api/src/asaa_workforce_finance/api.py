@@ -10,6 +10,7 @@ from asaa_delivery.models import Attachment
 from asaa_delivery.tasks import AttachmentIn, dump_attachment
 from asaa_ap.security import Principal, require_permission
 from asaa_integration.emitter import emit_for_audit
+from asaa_ledger.posting import post_document
 from asaa_workforce_finance.models import Timesheet, TimeEntry, ExpenseClaim, ExpensePolicyRule
 from asaa_workforce_finance.schemas import (TimesheetCreate, TimesheetRead, TimesheetReview, ExpenseCreate, ExpenseRead, ExpenseReview, ExpenseReimbursement,
     ExpenseUpdate, TimesheetUpdate, PolicyRuleWrite)
@@ -248,6 +249,8 @@ def review_expense(claim_id: str, payload: ExpenseReview, db: Db,
     row.status = "Approved" if payload.decision == "approve" else "Rejected"
     row.review_reason, row.reviewed_at, row.reviewed_by = payload.reason, datetime.now(timezone.utc), principal.subject
     audit(db, principal, "expense.reviewed", "expense_claim", row.id, {"status": row.status}, x_correlation_id)
+    if row.status == "Approved":
+        post_document(db, principal, "expense_claim.approved", row, x_correlation_id)
     db.commit()
     db.refresh(row)
     return row
@@ -265,6 +268,7 @@ def reimburse_expense(claim_id: str, payload: ExpenseReimbursement, db: Db,
     row.reimbursement_reference = payload.reimbursement_reference
     audit(db, principal, "expense.reimbursed", "expense_claim", row.id,
         {"reimbursement_reference": payload.reimbursement_reference}, x_correlation_id)
+    post_document(db, principal, "expense_claim.reimbursed", row, x_correlation_id)
     db.commit()
     db.refresh(row)
     return row

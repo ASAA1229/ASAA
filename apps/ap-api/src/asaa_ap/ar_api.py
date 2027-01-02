@@ -99,7 +99,7 @@ def issue(invoice_id: str, payload: ARInvoiceIssue, db: Db,
     principal: Annotated[Principal, Depends(require_permission("ar:invoice:issue"))],
     scope: Annotated[AccessScope, Depends(require_scoped_permission("ar:invoice:issue"))],
     x_correlation_id: Annotated[str | None, Header()] = None):
-    return issue_invoice(db, invoice_id, payload.expected_version, payload.reason, principal, x_correlation_id, scope)
+    return issue_invoice(db, invoice_id, payload.expected_version, payload.reason, principal, x_correlation_id, scope, payload.posting_date)
 
 
 @router.post("/receipts", response_model=ARReceiptRead, status_code=201)

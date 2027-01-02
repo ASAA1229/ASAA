@@ -32,8 +32,20 @@ On `main` with passing automated tests. Not yet confirmed by use on the live sys
 
 - Attendance corrections can no longer create overlapping work records (409).
 - A rejected timesheet can no longer be resubmitted over another for the same period (409).
-- The 41 Implemented rows in the capability register, including the general ledger.
+- The Implemented rows in the capability register that were measured on 2026-12-20, including the general ledger.
 - Load and spike runs of the API.
+
+### Ledger posting, implemented, not released
+
+Tested on SQLite and PostgreSQL. **Nothing posts until the organization has chosen its posting accounts and a second person has approved them**; without them every step works as before.
+
+- Approved supplier invoices, recorded supplier payments, issued customer invoices, receipts, approved credit and debit notes, paid refunds, approved and reimbursed expense claims, and approved payroll runs each write one balanced journal, in the same database transaction as the step itself. If the journal cannot be written (closed period, no account chosen), the step is refused with the reason and nothing is saved.
+- The accounts are chosen per area on the Accounting & reconciliation page (`/api/v1/gl/posting-accounts`). No account is ever assumed. Documents dated before the chosen start day are not posted: they belong in the opening balances.
+- A document posts once; the database refuses a second journal for it. Each ledger line shows its document. Journals from documents cannot be edited or cancelled. Voiding a customer invoice writes the opposite journal.
+- The maker of a document never posts it alone: when one person makes and issues an invoice, or records a receipt, the journal waits as a Draft until someone else posts it. A period with such Drafts cannot close.
+- Documents that were approved before the accounts were are listed under "Not in the ledger yet" and can be posted later.
+- Not covered: salary payments, goods-receipt accruals, bank reconciliation, FX, cost centres on posted lines.
+- Migration `0039` adds two tables, three empty columns and one unique index. The previous version's code works on the new schema, but its start script stops at a migration it does not know, so redeploying an older image needs a downgrade first.
 
 ### Tested in a real browser on 2026-12-29, released the same day
 

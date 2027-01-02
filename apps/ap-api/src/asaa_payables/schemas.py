@@ -71,6 +71,10 @@ class Decision(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class InvoiceDecision(Decision):
+    posting_date: date | None = None  # ledger date when the invoice date is in a closed period; the invoice date otherwise
+
+
 class Reason(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(min_length=3, max_length=1000)

@@ -16,6 +16,7 @@ import { isWakeFailure, prewarmApi, resetApiWake, waitForApi } from "./apiWake.j
 import WorkforceFinanceModule, { WF_BASE } from "./WorkforceFinanceModule.jsx";
 import { navigate, useLocation } from "./router.js";
 import { describeError } from "./apiErrors.js";
+import { PostingDateForm, needsPostingDate } from "./PostingDate.jsx";
 import { CREATE_OPTIONS, createSections, pageFor } from "./createOptions.js";
 import { CreateRequestContext, focusForm } from "./useCreateRequest.js";
 import MeetingPlanner from "./MeetingPlanner.jsx";
@@ -106,6 +107,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [me, setMe] = useState(null);
   const [waking, setWaking] = useState(0);
+  const [postingDate, setPostingDate] = useState(null); // an open question for a ledger date: { message, answer }
   const [unreachable, setUnreachable] = useState(false);
   const claims = useMemo(() => decodeClaims(token), [token]);
   // Identity shown in the shell comes from the verified ID token / access token / API, never from browser storage,
@@ -155,6 +157,11 @@ function App() {
       if (response.status === 401) {
         setToken(""); setTokenInput(""); setConnected(false);
         setData(EMPTY_DATA);
+      }
+      if (needsPostingDate(path, body.detail)) {
+        const date = await new Promise(answer => setPostingDate({ message: describeError(body.detail, response.status), answer }));
+        setPostingDate(null);
+        if (date) return api(path, { ...options, body: JSON.stringify({ ...JSON.parse(init.body), posting_date: date }) });
       }
       const failure = new Error(describeError(body.detail, response.status));
       failure.status = response.status;
@@ -345,6 +352,7 @@ function App() {
       </div>
     </main>
 
+    {postingDate && <Modal title="Choose a ledger date" onClose={() => postingDate.answer(null)}><PostingDateForm message={postingDate.message} onAnswer={postingDate.answer}/></Modal>}
     {modal && <Modal title={MODAL_TITLES[modal] ? MODAL_TITLES[modal] : section === "Overview" ? "Create new" : `Create new: ${section}`} onClose={() => setModal("")}>
       {modal === "connection" ? <ConnectionForm apiBase={apiBase} setApiBase={setApiBase} tokenInput={tokenInput} setTokenInput={setTokenInput} connect={connect} connected={connected} ssoConfigured={isSsoConfigured} onSsoSignIn={signInSso} ssoError={ssoError}/> :
        modal === "help" ? <PageHelp section={section} signedIn={!!token} sections={sections} onCreate={startCreate}/> :
