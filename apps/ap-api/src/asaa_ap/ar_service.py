@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from asaa_ap.schemas_ar import ARCustomerCreate, ARCustomerStatusChange, ARCusto
 from asaa_ap.security import Principal
 from asaa_governance.scope import AccessScope
 from asaa_integration.emitter import emit_for_audit
+from asaa_ledger.posting import post_document
 
 
 CENT = Decimal("0.01")
@@ -246,7 +248,8 @@ def get_invoice(db: Session, invoice_id: str, principal: Principal, scope: Acces
     return invoice_view(db, row)
 
 
-def issue_invoice(db: Session, invoice_id: str, expected_version: int, reason: str, principal: Principal, correlation_id: str | None, scope: AccessScope | None = None):
+def issue_invoice(db: Session, invoice_id: str, expected_version: int, reason: str, principal: Principal, correlation_id: str | None, scope: AccessScope | None = None,
+                  posting_date: date | None = None):
     stmt = select(ARInvoice).where(ARInvoice.id == invoice_id, ARInvoice.organization_id == principal.organization_id)
     if scope is not None:
         stmt = stmt.where(invoice_clause(scope))
@@ -264,6 +267,7 @@ def issue_invoice(db: Session, invoice_id: str, expected_version: int, reason: s
         db.rollback()
         raise HTTPException(status_code=409, detail={"code": "invoice_issue_conflict"}) from None
     audit(db, principal, "invoice.issued", "ar_invoice", row.id, {"reason": reason, "total": str(row.total)}, correlation_id)
+    post_document(db, principal, "ar_invoice.issued", row, correlation_id, posting_date)
     db.commit()
     db.refresh(row)
     return invoice_view(db, row)
@@ -306,6 +310,7 @@ def create_receipt(db: Session, payload: ARReceiptCreate, principal: Principal, 
             "customer_id": customer.id, "currency": receipt.currency, "amount": str(receipt.amount),
             "applied_amount": str(money(applied)), "unapplied_amount": str(money(receipt.amount - applied)),
         }, correlation_id)
+        post_document(db, principal, "ar_receipt.recorded", receipt, correlation_id, payload.posting_date)
         db.commit()
         db.refresh(receipt)
         return {

@@ -19,6 +19,7 @@ from asaa_ap.models import ARCreditNote, ARDebitNote, ARInvoice, ARReceipt, ARRe
 from asaa_ap.org_time import org_today
 from asaa_ap.security import Principal, require_permission
 from asaa_governance.scope import AccessScope, require_scoped_permission
+from asaa_ledger.posting import post_document, post_invoice_void
 
 router = APIRouter(prefix="/api/v1/ar", tags=["Accounts Receivable"])
 Db = Annotated[Session, Depends(get_db)]
@@ -107,6 +108,8 @@ def review_credit_note(credit_id: str, payload: CreditNoteReview, db: Db, princi
         db.flush()
         invoice.status = settled_status(invoice.total, paid, money(credited + note.amount))
     audit(db, principal, "credit_note.reviewed", "ar_credit_note", note.id, {"decision": payload.decision, "reason": payload.reason, "invoice_id": note.invoice_id}, x_correlation_id)
+    if note.status == "Approved":
+        post_document(db, principal, "ar_credit_note.approved", note, x_correlation_id)
     db.commit()
     return dump(note)
 
@@ -121,6 +124,7 @@ def void_invoice(invoice_id: str, payload: VoidInvoice, db: Db, principal: Annot
         raise HTTPException(status_code=409, detail={"code": "invoice_has_settlements"})
     invoice.status = "Void"
     audit(db, principal, "invoice.voided", "ar_invoice", invoice.id, {"reason": payload.reason, "total": str(invoice.total)}, x_correlation_id)
+    post_invoice_void(db, principal, invoice, x_correlation_id)
     db.commit()
     return {"id": invoice.id, "status": invoice.status}
 

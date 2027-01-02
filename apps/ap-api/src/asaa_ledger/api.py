@@ -9,7 +9,7 @@ Invariants enforced here and by database constraints:
 - a period with Draft journals cannot be closed, and nothing posts into a Closed period.
 
 No chart of accounts, period calendar, tax or posting rule is seeded (pending owner accounting policy); the organization enters its own.
-Subledgers (AP, AR, payroll) do not post here automatically yet: a journal can carry their source type and reference.
+Payables, receivables, expenses and payroll post here through asaa_ledger/posting.py once the organization has chosen its posting accounts.
 """
 import secrets
 from collections import defaultdict
@@ -161,6 +161,7 @@ def journal_view(j: GLJournal) -> dict:
             "description": j.description, "source_type": j.source_type, "source_reference": j.source_reference, "status": j.status,
             "total": str(money(j.total)), "created_by": j.created_by, "created_at": j.created_at, "posted_by": j.posted_by, "posted_at": j.posted_at,
             "reversal_of_id": j.reversal_of_id, "reversed_by_id": j.reversed_by_id,
+            "source_event": j.source_event, "source_id": j.source_id, "posting_profile_id": j.posting_profile_id,
             "lines": [{"line_no": l.line_no, "account_id": l.account_id, "debit": str(money(l.debit)), "credit": str(money(l.credit)),
                        "description": l.description, "cost_center": l.cost_center, "project_code": l.project_code} for l in j.lines]}
 
@@ -176,7 +177,8 @@ def _accounts(db: Session, org: str, ids) -> dict[str, GLAccount]:
 def _check_postable(accounts: dict[str, GLAccount]):
     bad = sorted(a.code for a in accounts.values() if not a.is_active or not a.is_postable)
     if bad:
-        raise HTTPException(status_code=409, detail={"code": "account_not_postable", "accounts": bad})
+        raise HTTPException(status_code=409, detail={"code": "account_not_postable", "accounts": bad,
+                                                     "message": f"Ledger account {', '.join(bad)} is inactive or is a header account, so nothing can be posted to it."})
 
 
 def _build_lines(org: str, lines: list[LineIn]) -> list[GLJournalLine]:
@@ -331,7 +333,7 @@ def create_journal(payload: JournalCreate, db: Db, principal: Annotated[Principa
 @router.get("/journals")
 def list_journals(db: Db, principal: Annotated[Principal, Depends(require_permission("gl:journal:read"))], status: str | None = None,
                   from_date: date | None = None, to_date: date | None = None, source_type: str | None = None,
-                  limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
+                  source_id: str | None = None, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
     stmt = select(GLJournal).options(selectinload(GLJournal.lines)).where(GLJournal.organization_id == principal.organization_id)
     if status:
         stmt = stmt.where(GLJournal.status == status)
@@ -341,6 +343,8 @@ def list_journals(db: Db, principal: Annotated[Principal, Depends(require_permis
         stmt = stmt.where(GLJournal.entry_date <= to_date)
     if source_type:
         stmt = stmt.where(GLJournal.source_type == source_type)
+    if source_id:
+        stmt = stmt.where(GLJournal.source_id == source_id)
     rows = db.scalars(stmt.order_by(GLJournal.entry_date.desc(), GLJournal.created_at.desc()).offset(offset).limit(limit)).all()
     return [journal_view(j) for j in rows]
 
@@ -350,6 +354,12 @@ def get_journal(journal_id: str, db: Db, principal: Annotated[Principal, Depends
     return journal_view(fetch(db, GLJournal, journal_id, principal.organization_id, "Journal"))
 
 
+def _check_manual(row: GLJournal):
+    """A journal that a document posted must keep saying what the document says: it is posted as it is and, if wrong, reversed."""
+    if row.source_event:
+        raise HTTPException(status_code=409, detail={"code": "journal_from_document", "message": "This journal comes from a business document, so it cannot be changed or cancelled. Post it, then reverse it if it is wrong."})
+
+
 @router.put("/journals/{journal_id}")
 def update_journal(journal_id: str, payload: JournalIn, db: Db, principal: Annotated[Principal, Depends(require_permission("gl:journal:write"))],
                    x_correlation_id: Corr = None):
@@ -357,6 +367,7 @@ def update_journal(journal_id: str, payload: JournalIn, db: Db, principal: Annot
     row = fetch(db, GLJournal, journal_id, org, "Journal", lock=True)
     if row.status != "Draft":
         raise HTTPException(status_code=409, detail={"code": "journal_not_draft", "message": "Only Draft journals can be edited; reverse a Posted journal instead"})
+    _check_manual(row)
     if row.reversal_of_id:
         raise HTTPException(status_code=409, detail={"code": "reversal_not_editable"})
     if row.created_by != principal.subject:
@@ -378,6 +389,7 @@ def cancel_journal(journal_id: str, db: Db, principal: Annotated[Principal, Depe
     row = fetch(db, GLJournal, journal_id, principal.organization_id, "Journal", lock=True)
     if row.status != "Draft":
         raise HTTPException(status_code=409, detail={"code": "journal_not_draft"})
+    _check_manual(row)
     row.status, row.cancelled_by = "Cancelled", principal.subject
     audit(db, principal, "gl_journal.cancelled", "gl_journal", row.id, {"journal_number": row.journal_number}, x_correlation_id)
     commit(db, "journal_conflict")
@@ -385,11 +397,14 @@ def cancel_journal(journal_id: str, db: Db, principal: Annotated[Principal, Depe
 
 
 def _open_period_for(db: Session, org: str, entry_date: date) -> GLPeriod:
-    period = db.scalar(select(GLPeriod).where(GLPeriod.organization_id == org, GLPeriod.start_date <= entry_date, GLPeriod.end_date >= entry_date))
+    # A shared lock until commit: the period cannot be closed between this check and the posting. Postings do not block each other.
+    period = db.scalar(select(GLPeriod).where(GLPeriod.organization_id == org, GLPeriod.start_date <= entry_date, GLPeriod.end_date >= entry_date)
+                       .with_for_update(read=True).execution_options(populate_existing=True))
     if not period:
-        raise HTTPException(status_code=409, detail={"code": "no_period", "message": f"No accounting period covers {entry_date}"})
+        raise HTTPException(status_code=409, detail={"code": "no_period", "entry_date": str(entry_date), "message": f"No accounting period covers {entry_date}. Create the period first."})
     if period.status != "Open":
-        raise HTTPException(status_code=409, detail={"code": "period_closed", "period": period.code})
+        raise HTTPException(status_code=409, detail={"code": "period_closed", "period": period.code, "entry_date": str(entry_date),
+                                                     "message": f"The accounting period {period.code} is closed, so nothing can be posted on {entry_date}. Use a posting date in an open period, or reopen the period."})
     return period
 
 
@@ -512,7 +527,8 @@ def account_ledger(account_id: str, db: Db, principal: Annotated[Principal, Depe
     for journal, line in db.execute(stmt.order_by(GLJournal.entry_date, GLJournal.posted_at, GLJournalLine.line_no).limit(limit)).all():
         running += _natural(account.account_type, money(line.debit), money(line.credit))
         entries.append({"journal_id": journal.id, "journal_number": journal.journal_number, "entry_date": journal.entry_date, "description": line.description or journal.description,
-                        "debit": str(money(line.debit)), "credit": str(money(line.credit)), "balance": str(running)})
+                        "debit": str(money(line.debit)), "credit": str(money(line.credit)), "balance": str(running),
+                        "source_type": journal.source_type, "source_reference": journal.source_reference, "source_event": journal.source_event, "source_id": journal.source_id})
     return {"account": account_view(account), "currency": currency, "opening_balance": str(opening), "entries": entries, "closing_balance": str(running),
             "truncated": len(entries) == limit}
 

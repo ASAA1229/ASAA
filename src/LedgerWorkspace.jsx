@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, RefreshCw, X } from "lucide-react";
 import { today } from "./timeZones.js";
 import { useCreateRequest } from "./useCreateRequest.js";
+import LedgerPosting from "./LedgerPosting.jsx";
 
 // General ledger panel over /api/v1/gl: chart of accounts, periods, journals (maker-checker posting, reversal) and trial balance.
 const permissionsOf = claims => (Array.isArray(claims?.permissions) ? claims.permissions : []);
@@ -94,6 +95,8 @@ export default function LedgerPanel({ api, claims, connected }) {
             <td>{p.status === "Open" && can("gl:period:close") && <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => post(`/api/v1/gl/periods/${p.id}/close`), `Period ${p.code} closed.`, periods)}>Close</button>}</td></tr>)}</tbody></table></div>}
     </section>}
 
+    <LedgerPosting api={api} claims={claims} accounts={accounts.rows} onPosted={() => Promise.all([journals.reload(), trial.reload()])}/>
+
     {can("gl:journal:read") && <section className="panel list-panel" aria-label="Journals">
       <div className="list-heading"><div><h2>Journals</h2><p>Balanced double-entry journals. The maker cannot post; a Posted journal is undone only by a reversal.</p></div>
         {can("gl:journal:write") && <button className="btn btn-primary" onClick={() => setEntry(entry ? null : blankEntry())}>
@@ -117,7 +120,7 @@ export default function LedgerPanel({ api, claims, connected }) {
       </form>}
       {!journals.rows.length ? <div className="admin-empty"><b>No journals</b><span>Nothing has been entered yet.</span></div>
         : <div className="table-wrap"><table><thead><tr><th>Number</th><th>Date</th><th>Description</th><th>Currency</th><th>Total</th><th>Status</th><th>Lines</th><th>Actions</th></tr></thead>
-          <tbody>{journals.rows.map(j => <tr key={j.id}><td>{j.journal_number}</td><td>{j.entry_date}</td><td>{j.description}</td><td>{j.currency}</td><td>{j.total}</td>
+          <tbody>{journals.rows.map(j => <tr key={j.id}><td>{j.journal_number}</td><td>{j.entry_date}</td><td>{j.description}{j.source_event && <small className="journal-source">From the document, by {j.created_by}</small>}</td><td>{j.currency}</td><td>{j.total}</td>
             <td>{j.status}{j.reversed_by_id ? " (reversed)" : ""}</td>
             <td>{j.lines.map(l => `${accountName(l.account_id)} ${l.debit !== "0.00" ? `Dr ${l.debit}` : `Cr ${l.credit}`}`).join("; ")}</td>
             <td>{j.status === "Draft" && can("gl:journal:post") && <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => post(`/api/v1/gl/journals/${j.id}/post`), `Journal ${j.journal_number} posted.`, journals, trial)}>Post</button>}

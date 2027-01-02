@@ -15,6 +15,7 @@ from asaa_ap.database import get_db
 from asaa_ap.models import ARCreditNote, ARDebitNote, ARDispute, ARInvoice, ARReceipt, ARRefund
 from asaa_ap.security import Principal, require_permission
 from asaa_governance.scope import AccessScope, require_scoped_permission
+from asaa_ledger.posting import post_document
 
 router = APIRouter(prefix="/api/v1/ar", tags=["Accounts Receivable"])
 Db = Annotated[Session, Depends(get_db)]
@@ -140,6 +141,8 @@ def review_debit_note(note_id: str, payload: Review, db: Db, principal: Annotate
             raise HTTPException(status_code=409, detail={"code": "invoice_not_debitable", "status": invoice.status})
         note.status = "Approved"  # the balance grows; the invoice stays Issued or Partially Paid
     audit(db, principal, "debit_note.reviewed", "ar_debit_note", note.id, {"decision": payload.decision, "reason": payload.reason, "invoice_id": note.invoice_id}, x_correlation_id)
+    if note.status == "Approved":
+        post_document(db, principal, "ar_debit_note.approved", note, x_correlation_id)
     db.commit()
     return plain(note)
 
@@ -207,6 +210,7 @@ def record_refund_payment(refund_id: str, payload: RefundRecord, db: Db, princip
         raise HTTPException(status_code=403, detail="The maker or approver of a refund cannot record its payment")
     row.status, row.refunded_by, row.refunded_at, row.payment_reference = "Refunded", principal.subject, datetime.now(timezone.utc), payload.payment_reference
     audit(db, principal, "refund.payment_recorded", "ar_refund", row.id, {"receipt_id": row.receipt_id, "amount": str(row.amount), "payment_reference": payload.payment_reference}, x_correlation_id)
+    post_document(db, principal, "ar_refund.paid", row, x_correlation_id)
     db.commit()
     return plain(row)
 

@@ -65,7 +65,7 @@ Operational endpoints: `GET|HEAD /health`, `GET|HEAD /ready`, `GET /metrics`, `G
 | `asaa_workforce_finance` | `/workforce-finance` (timesheets, expenses incl. claim detail, `/history` approval trail, `/attachments` document references, `?mine=true`) |
 | `asaa_delivery` | `/delivery` (service delivery, projects, project management, tasks) |
 | `asaa_banking` | `/banking` (dummy mode only; no real bank connection) |
-| `asaa_ledger` | `/gl` (general ledger: chart of accounts, periods, journals with maker-checker posting and reversal, trial balance, account ledger, financial statements; no automatic subledger posting yet) |
+| `asaa_ledger` | `/gl` (general ledger: chart of accounts, periods, journals with maker-checker posting and reversal, trial balance, account ledger, financial statements). `/gl/posting-accounts`: propose, review, withdraw or stop the accounts that payables, receivables, expenses and payroll post to. `/gl/unposted-documents`: documents without a journal, and posting one. Supplier invoice review, customer invoice issue, receipts and payroll run decisions accept an optional `posting_date` for a document dated in a closed period |
 | `asaa_governance` | `/master-data`, `/governance`, `/administration`, `/authorization` |
 | `asaa_identity` | `/identity-sync` (worker: `python -m asaa_identity.worker`) |
 | `asaa_notifications` | `/notifications` |

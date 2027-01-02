@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from asaa_ap.database import Base
@@ -68,7 +68,8 @@ class GLJournal(Base):
     __tablename__ = "gl_journals"
     __table_args__ = (UniqueConstraint("organization_id", "journal_number", name="uq_gl_journal_number"),
                       UniqueConstraint("organization_id", "idempotency_key", name="uq_gl_journal_idem"),
-                      Index("ix_gl_journal_org_status_date", "organization_id", "status", "entry_date"))
+                      Index("ix_gl_journal_org_status_date", "organization_id", "status", "entry_date"),
+                      Index("uq_gl_journal_source", "organization_id", "source_event", "source_id", unique=True))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     journal_number: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -88,6 +89,10 @@ class GLJournal(Base):
     cancelled_by: Mapped[str | None] = mapped_column(String(128))
     reversal_of_id: Mapped[str | None] = mapped_column(String(36), index=True)
     reversed_by_id: Mapped[str | None] = mapped_column(String(36))
+    # Set only on journals that a business document posted (asaa_ledger/posting.py); unique, so a document cannot post the same event twice.
+    source_event: Mapped[str | None] = mapped_column(String(40))
+    source_id: Mapped[str | None] = mapped_column(String(36))
+    posting_profile_id: Mapped[str | None] = mapped_column(String(36))  # the approved accounts that were used
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     lines: Mapped[list["GLJournalLine"]] = relationship(back_populates="journal", cascade="all, delete-orphan", order_by="GLJournalLine.line_no")
     __mapper_args__ = {"version_id_col": version}
@@ -109,3 +114,39 @@ class GLJournalLine(Base):
     cost_center: Mapped[str | None] = mapped_column(String(64))
     project_code: Mapped[str | None] = mapped_column(String(64))
     journal: Mapped[GLJournal] = relationship(back_populates="lines")
+
+
+class GLPostingProfile(Base):
+    """One approved choice of ledger accounts for one area (payables, receivables, expenses, payroll). Never edited: a change is a new
+    proposal that a second person approves, and the earlier one is kept as Replaced. At most one is Approved per area."""
+    __tablename__ = "gl_posting_profiles"
+    __table_args__ = (Index("ix_gl_posting_profile_org_area", "organization_id", "area", "status"),
+                      Index("uq_gl_posting_profile_active", "organization_id", "area", unique=True,
+                            postgresql_where=text("status = 'Approved'"), sqlite_where=text("status = 'Approved'")))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    area: Mapped[str] = mapped_column(String(16), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)  # earlier documents are in the opening balances the organization enters
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="Pending Approval")  # Pending Approval | Approved | Rejected | Withdrawn | Replaced | Stopped
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_reason: Mapped[str | None] = mapped_column(String(500))
+    ended_by: Mapped[str | None] = mapped_column(String(128))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    end_reason: Mapped[str | None] = mapped_column(String(500))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    accounts: Mapped[list["GLPostingAccount"]] = relationship(cascade="all, delete-orphan", order_by="GLPostingAccount.key, GLPostingAccount.detail")
+    __mapper_args__ = {"version_id_col": version}
+
+
+class GLPostingAccount(Base):
+    __tablename__ = "gl_posting_accounts"
+    __table_args__ = (UniqueConstraint("profile_id", "key", "detail", name="uq_gl_posting_account_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("gl_posting_profiles.id", ondelete="CASCADE"), nullable=False)
+    key: Mapped[str] = mapped_column(String(40), nullable=False)
+    detail: Mapped[str] = mapped_column(String(80), nullable=False, default="")  # "" is the general account; otherwise an expense category or payroll line code
+    account_id: Mapped[str] = mapped_column(ForeignKey("gl_accounts.id"), nullable=False)

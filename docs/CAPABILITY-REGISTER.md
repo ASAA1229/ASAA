@@ -33,9 +33,9 @@
 | ASAA-FIN-03 | Accounting periods: open, close (blocked by drafts), reopen with reason | SAP posting periods, D365 fiscal calendars | `asaa_ledger/api.py` periods, `tests/test_general_ledger.py` | Implemented | No fiscal-year object, no year-end close or retained-earnings roll-forward, no per-module period status | P1 | FIN-01 |
 | ASAA-FIN-04 | Trial balance and account ledger (running balance) | All ERP GL reporting | `GET /api/v1/gl/trial-balance`, `GET /api/v1/gl/accounts/{id}/ledger`, tests | Implemented | No comparative periods; no export | P0 | FIN-02 |
 | ASAA-FIN-05 | Financial statements (income statement, balance sheet) | SAP/Oracle financial statement versions | `GET /api/v1/gl/financial-statements`, test `test_account_ledger_running_balance_and_financial_statements` | Partial | No cash-flow statement, statement layouts, comparatives or consolidation; earnings shown as accumulated, with no closing entries | P1 | FIN-02 |
-| ASAA-FIN-06 | Automatic subledger posting (AP, AR, payroll and expenses to the GL) | SAP account determination, D365 posting profiles | none; journals carry `source_type`/`source_reference` only | Missing | Posting-rule mapping per transaction type and idempotent posting from each subledger event. Needs an owner accounting policy | P0 | FIN-02, owner accounting policy |
-| ASAA-FIN-07 | Accounts payable: PO, goods receipt, 3-way match, supplier invoice, payment batches, ageing | SAP MM/FI-AP, Oracle Payables | `asaa_payables/`, `tests/test_business_domains.py`, `tests/test_acceptance_scenarios.py` | Implemented | No GL posting (FIN-06), withholding tax (FIN-12) or debit memos to suppliers | P0 | - |
-| ASAA-FIN-08 | Accounts receivable: invoices, receipts, allocation, credit/debit notes, refunds, disputes, ageing, statements | SAP FI-AR, Oracle Receivables | `asaa_ap/ar_*.py`, `tests/test_ar.py`, `tests/test_ar_adjustments.py` | Implemented | No GL posting (FIN-06); no dunning (FIN-09) | P0 | - |
+| ASAA-FIN-06 | Automatic subledger posting (AP, AR, payroll and expenses to the GL) | SAP account determination, D365 posting profiles | `asaa_ledger/posting.py`, `posting_api.py`, migration 0039, `tests/test_ledger_posting.py`, `tests/test_postgres_ledger_posting.py`, `tests/ui/ledger-posting.test.jsx` | Implemented | Inactive until the organization chooses and a second person approves its posting accounts. One revenue and one purchases account per area; no cost centre or project on posted lines; goods receipts do not post an accrual | P0 | FIN-02, owner accounting policy |
+| ASAA-FIN-07 | Accounts payable: PO, goods receipt, 3-way match, supplier invoice, payment batches, ageing | SAP MM/FI-AP, Oracle Payables | `asaa_payables/`, `tests/test_business_domains.py`, `tests/test_acceptance_scenarios.py` | Implemented | No withholding tax (FIN-12) or debit memos to suppliers | P0 | - |
+| ASAA-FIN-08 | Accounts receivable: invoices, receipts, allocation, credit/debit notes, refunds, disputes, ageing, statements | SAP FI-AR, Oracle Receivables | `asaa_ap/ar_*.py`, `tests/test_ar.py`, `tests/test_ar_adjustments.py` | Implemented | No dunning (FIN-09) | P0 | - |
 | ASAA-FIN-09 | Dunning and collections | SAP dunning, D365 collections | none (reminders exist only for project deadlines) | Missing | Dunning levels, letters and collection worklists | P2 | FIN-08 |
 | ASAA-FIN-10 | Bank payments | SAP payment run, Oracle Payments | `asaa_banking/`, `tests/test_banking.py` | Partial | Dummy mode only (owner decision 2026-11-27); no real bank adapter or payment file formats | P2 | owner activation |
 | ASAA-FIN-11 | Bank statement import and bank reconciliation | SAP bank statement, D365 bank reconciliation | none (the "reconciliation" report compares AR receipts with allocations only) | Missing | Statement import, matching rules, reconciliation workbench | P1 | FIN-02 |
@@ -75,7 +75,7 @@
 | ASAA-PAY-08 | TDS on salary (old/new regime, declarations, proofs, Form 16, 24Q) | Keka/greytHR | none | Missing | Annual projection, regime choice, declarations, challans and returns | P1 | PAY-04, HR-11 |
 | ASAA-PAY-09 | LWF, gratuity, statutory bonus | India statutory | none | Missing | Rules, provisions and reports | P2 | PAY-04 |
 | ASAA-PAY-10 | Payslips | All payroll suites | none | Missing | Payslip generation and ESS access | P1 | PAY-02 |
-| ASAA-PAY-11 | Payroll accounting (journal to GL) | SAP HCM posting | `GET /api/v1/reports/payroll-summary` (totals only); GL now exists | Partial | Payroll-to-GL posting mapping (part of FIN-06) | P1 | FIN-06 |
+| ASAA-PAY-11 | Payroll accounting (journal to GL) | SAP HCM posting | Payroll area of FIN-06: an approved run posts one journal of totals (gross, net, deductions and employer contributions, with an own account per line code); `tests/test_ledger_posting.py`, `GET /api/v1/reports/payroll-summary` | Implemented | The salary payment itself is a manual journal until disbursement exists (PAY-12); no split by department | P1 | FIN-06 |
 | ASAA-PAY-12 | Salary disbursement (bank advice/file) | Keka payouts | banking is dummy mode only | Missing | Bank advice export; real payouts need owner activation | P2 | FIN-10 |
 | ASAA-PAY-13 | Arrears, loans/advances, full-and-final settlement | Keka | none | Missing | Arrear computation, loan recovery schedules, F&F | P2 | PAY-04 |
 | ASAA-SCM-01 | Supplier master, verification, status, duplicate detection | SAP Business Partner, Oracle Suppliers | `asaa_ap/service.py`, `tests/test_suppliers.py` | Implemented | No supplier portal or onboarding self-service | P0 | - |
@@ -157,9 +157,9 @@ Counts are computed from the rows above (`python` count over the Status column; 
 
 | Status | Rows |
 |---|---:|
-| Implemented | 41 |
-| Partial | 37 |
-| Missing | 40 |
+| Implemented | 43 |
+| Partial | 36 |
+| Missing | 39 |
 | Needs Verification | 4 |
 | Broken | 0 |
 | Planned | 0 |
@@ -167,9 +167,9 @@ Counts are computed from the rows above (`python` count over the Status column; 
 
 | Area | Implemented | Partial | Missing | Needs Verification | Total |
 |---|---:|---:|---:|---:|---:|
-| FIN | 7 | 7 | 8 | 0 | 22 |
+| FIN | 8 | 7 | 7 | 0 | 22 |
 | HR | 8 | 5 | 2 | 0 | 15 |
-| PAY | 3 | 1 | 9 | 0 | 13 |
+| PAY | 4 | 0 | 9 | 0 | 13 |
 | SCM | 4 | 3 | 4 | 0 | 11 |
 | MFG | 0 | 0 | 5 | 0 | 5 |
 | CRM | 0 | 6 | 2 | 0 | 8 |
@@ -179,24 +179,23 @@ Counts are computed from the rows above (`python` count over the Status column; 
 | BI | 3 | 1 | 2 | 0 | 6 |
 | PLAT | 8 | 3 | 1 | 4 | 16 |
 
-**Verified completion (this measurement): 41 / 122 = 33.6%** of benchmark rows are Implemented (code plus passing automated tests). Counting a Partial row as half gives (41 + 37 x 0.5) / 122 = 48.8%. That second figure is shown only for comparison and is not the verified number.
+**Verified completion: 43 / 122 = 35.2%** of benchmark rows are Implemented (code plus passing automated tests). Counting a Partial row as half gives (43 + 36 x 0.5) / 122 = 50.0%. That second figure is shown only for comparison and is not the verified number.
 
 This percentage is a different measure from the **55.0% epic baseline** in EPIC_STATUS.md (five epic scores averaged). Neither number means production acceptance: no row has live-environment or UAT evidence.
 
-Of the 41 Implemented rows, four were added in this change (FIN-01 to FIN-04, the general ledger). Without them the register would read 37 / 122 = 30.3%.
+At the measurement of 2026-12-20 the register read 41 / 122 = 33.6%. Since then FIN-06 and PAY-11 (subledger posting) were added on 2027-01-02.
 
 ## Top gaps (by dependency impact)
 
-1. ASAA-FIN-06 automatic subledger-to-GL posting (P0). Every financial report and statement depends on it. It needs an owner accounting policy (account determination).
-2. ASAA-PAY-04 salary structures and components (P1). PF, ESI, PT and TDS all depend on component-level wages.
-3. ASAA-PAY-03 slab and threshold support in the rule engine, then PAY-05 to PAY-08 Indian statutory payroll (EPF, ESI, PT, TDS) (P1). Rates must be confirmed by a qualified payroll reviewer before use.
-4. ASAA-FIN-12 tax engine (GST, TDS on vendor payments) (P1).
-5. ASAA-FIN-11 bank statement import and reconciliation (P1).
-6. ASAA-SCM-07 and SCM-08 inventory stock ledger and warehouses (P1). Blocks order-to-cash and manufacturing.
-7. ASAA-FIN-13 fixed assets and depreciation (P1).
-8. ASAA-CRM-02 and CRM-04 contacts and opportunity pipeline (P1).
-9. ASAA-ITSM-06 CMDB and ITSM-01/05 incident SLA timers (P1).
-10. ASAA-PLAT-08 configurable workflow engine (P1). Approvals are hand-coded per module today.
+1. ASAA-PAY-04 salary structures and components (P1). PF, ESI, PT and TDS all depend on component-level wages.
+2. ASAA-PAY-03 slab and threshold support in the rule engine, then PAY-05 to PAY-08 Indian statutory payroll (EPF, ESI, PT, TDS) (P1). Rates must be confirmed by a qualified payroll reviewer before use.
+3. ASAA-FIN-12 tax engine (GST, TDS on vendor payments) (P1).
+4. ASAA-FIN-11 bank statement import and reconciliation (P1).
+5. ASAA-SCM-07 and SCM-08 inventory stock ledger and warehouses (P1). Blocks order-to-cash and manufacturing.
+6. ASAA-FIN-13 fixed assets and depreciation (P1).
+7. ASAA-CRM-02 and CRM-04 contacts and opportunity pipeline (P1).
+8. ASAA-ITSM-06 CMDB and ITSM-01/05 incident SLA timers (P1).
+9. ASAA-PLAT-08 configurable workflow engine (P1). Approvals are hand-coded per module today.
 
 ## Verification log
 

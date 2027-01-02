@@ -213,6 +213,10 @@ class CompensationDecision(StrictModel):
     approval_note: str | None = Field(default=None, max_length=2000)
 
 
+class PayrollRunDecision(CompensationDecision):
+    posting_date: date | None = None  # ledger date when the end of the payroll period is in a closed accounting period
+
+
 class PayrollRunReview(StrictModel):
     review_note: str | None = Field(default=None, max_length=2000)
 
