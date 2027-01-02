@@ -17,6 +17,7 @@ const PAGES = {
   "Audit trail": ["audit:read"],
   "Backup & recovery": ["ops:backup:read", "ops:status:read"],
   "Logins & roles": ["identity:access:read"],
+  "Privacy & data retention": ["privacy:request:read", "privacy:notice:write"],
   "People directory": ["hr:employee:read", "hr:employee:write"],
   "Employment lifecycle": ["hr:employee:read", "hr:employment:write"],
   "Onboarding": ["onboarding:read", "onboarding:template:write", "onboarding:assignment:write"],

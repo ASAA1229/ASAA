@@ -8,6 +8,23 @@
 
 **Not a full GO:** signed-in workflows and business acceptance are open. Version `8921aaa2` was promoted to `main` on 2026-12-30 with owner approval. It is live. Automated tests in CI: 1,409 passed, 0 failed, 97 skipped (API, web and browser). Automatic invitations and company e-mail are switched off. What is finalised, tested and still pending is listed in [PROJECT_STATUS.md](PROJECT_STATUS.md#testing-status--2026-12-30). Where the gate table below differs, this update is newer.
 
+## Going back from migration 0038
+
+Applies to the first release that contains data protection (`0038_data_protection`).
+
+- **An older API image does not start on this database.** `scripts/render-start.sh` runs `alembic upgrade head` first, and an older image does not know revision `0038`, so it stops there. Redeploying the previous version on Render is therefore not a rollback by itself. Prefer a fix in a new version.
+- **A downgrade deletes data.** `alembic downgrade 0037_access_requests` drops `privacy_notices`, `privacy_notice_acceptances`, `privacy_retention_periods`, `privacy_requests` and `privacy_legal_holds`. Legal holds, requests, their outcomes and the confirmations are then gone. The records that an erasure deleted do not come back either.
+
+If going back cannot be avoided:
+
+1. Stop changes: suspend the API service.
+2. Back up the whole database (`python scripts/backup_restore.py backup`) and, separately, the five tables (`pg_dump --data-only --table='privacy_*'`). Check that both files can be read, and store them as securely as the database.
+3. With the **new** version's code, run `alembic downgrade 0037_access_requests`.
+4. Deploy the older version.
+5. After upgrading again, load the five tables from the backup before anyone approves an erasure. Without them no legal hold blocks it.
+
+Before the release, take the backup of step 2 as well, and note the version that is live.
+
 | Gate | State | Evidence |
 |---|---|---|
 | Scope and requirements | PARTIALLY COMPLETE | Five epics are registered; complete acceptance mapping and scope freeze remain open. |

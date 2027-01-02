@@ -33,11 +33,12 @@ export function decisionRequests(claims) {
     can("hr:leave:review:team") && ["teamLeave", "/api/v1/team/leave-requests", "Team leave"],
     can("tms:timesheet:review:team") && ["teamTimesheets", "/api/v1/team/timesheets", "Team timesheets"],
     can("expense:claim:review:team") && ["teamExpenses", "/api/v1/team/expenses", "Team expenses"],
-    can("identity:access:read") && can("identity:access:approve") && ["loginRequests", "/api/v1/access/requests", "Login requests"]
+    can("identity:access:read") && can("identity:access:approve") && ["loginRequests", "/api/v1/access/requests", "Login requests"],
+    can("privacy:request:read") && can("privacy:erasure:approve") && ["privacyRequests", "/api/v1/privacy/requests", "Personal-data requests"]
   ].filter(Boolean);
 }
 
-export const decides = claims => ["hr:leave:review", "hr:leave:review:team", "tms:timesheet:review", "tms:timesheet:review:team", "expense:claim:review", "expense:claim:review:team", "procurement:request:review", "identity:access:approve"].some(permission => has(claims, permission));
+export const decides = claims => ["hr:leave:review", "hr:leave:review:team", "tms:timesheet:review", "tms:timesheet:review:team", "expense:claim:review", "expense:claim:review:team", "procurement:request:review", "identity:access:approve", "privacy:erasure:approve"].some(permission => has(claims, permission));
 
 /**
  * `decisions`: submitted records this person may decide about. `mine`: their own records that wait for someone else.
@@ -58,7 +59,8 @@ export function waitingItems(data, claims, subject) {
     ...(can("procurement:request:review") ? others(submitted("purchaseRequests")).map(purchase) : []),
     ...others(submitted("leaveReviews")).map(leave("Leave management")),
     ...submitted("teamLeave").map(leave("My team")), ...submitted("teamTimesheets").map(timesheet("My team")), ...submitted("teamExpenses").map(expense("My team")),
-    ...(data.loginRequests || []).filter(row => row.status === "Pending Approval").map(row => ({ id: row.id, type: "Login", title: `Login for ${row.employee_name}`, sub: `Role: ${row.role_label}`, page: "Logins & roles" }))
+    ...(data.loginRequests || []).filter(row => row.status === "Pending Approval").map(row => ({ id: row.id, type: "Login", title: `Login for ${row.employee_name}`, sub: `Role: ${row.role_label}`, page: "Logins & roles" })),
+    ...(data.privacyRequests || []).filter(row => row.status === "Pending Approval" && ![row.created_by, row.submitted_by].includes(subject)).map(row => ({ id: row.id, type: "Erasure", title: `Erase data of ${row.employee_name}`, sub: `Asked ${day(row.created_at)}`, page: "Privacy & data retention" }))
   ];
   const mine = [...submitted("timesheets").filter(own).map(timesheet("Timesheets")), ...submitted("expenses").filter(own).map(expense("Expenses")), ...submitted("purchaseRequests").filter(own).map(purchase)];
   return { decisions: [...new Map(decisions.map(item => [item.id, item])).values()], mine };

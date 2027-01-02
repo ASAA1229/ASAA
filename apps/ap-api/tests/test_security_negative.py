@@ -24,8 +24,9 @@ def as_principal(client, subject, org, permissions):
     client.app.dependency_overrides[get_principal] = lambda: Principal(subject, org, frozenset(permissions))
 
 
-# Routes that require a valid token but deliberately no permission (session introspection).
-AUTH_ONLY_ROUTES = {"/api/v1/me", "/api/v1/notifications/preferences/me", "/api/v1/registers/types", "/api/v1/reports/summary"}
+# Routes that require a valid token but deliberately no permission (session introspection, reading and confirming the privacy notice).
+AUTH_ONLY_ROUTES = {"/api/v1/me", "/api/v1/notifications/preferences/me", "/api/v1/registers/types", "/api/v1/reports/summary",
+                    "/api/v1/privacy/notice", "/api/v1/privacy/notice/accept"}
 
 
 def api_routes():

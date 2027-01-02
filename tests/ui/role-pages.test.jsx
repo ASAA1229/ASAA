@@ -31,7 +31,7 @@ describe("pages by role", () => {
 
   it.each([
     ["manager", ["My team", "Recruitment", "Portfolio & projects"], ["People directory", "Leave management", "Compensation & payroll", "AR · Receivables", "AP · Payables", "Logins & roles"]],
-    ["hr", ["Logins & roles", "People directory", "Recruitment", "Onboarding", "Employment lifecycle", "Leave management", "Compensation & payroll", "Employee relations", "Offboarding", "Employee assets"], ["AR · Receivables", "AP · Payables", "Accounting & reconciliation", "Identity & access", "Audit trail", "Portfolio & projects"]],
+    ["hr", ["Logins & roles", "People directory", "Recruitment", "Onboarding", "Employment lifecycle", "Leave management", "Compensation & payroll", "Employee relations", "Offboarding", "Employee assets", "Privacy & data retention"], ["AR · Receivables", "AP · Payables", "Accounting & reconciliation", "Identity & access", "Audit trail", "Portfolio & projects"]],
     ["receivables", ["AR · Receivables", "CRM & customer accounts", "Orders & subscriptions"], ["AP · Payables", "People directory", "Accounting & reconciliation", "Leave management"]],
     ["payables", ["AP · Payables", "Contracts & renewals"], ["AR · Receivables", "People directory", "Accounting & reconciliation", "Leave management"]],
     ["finance", ["AR · Receivables", "AP · Payables", "Accounting & reconciliation", "Budgets & forecasting", "Financial reporting", "Cash flow & treasury"], ["People directory", "Leave management", "Logins & roles", "Recruitment"]]

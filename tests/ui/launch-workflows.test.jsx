@@ -73,7 +73,7 @@ describe("authenticated session", () => {
   it("sends the bearer token and only requests endpoints the token is permitted to read", async () => {
     const { calls } = await signIn(["supplier:read", "ar:customer:read"]);
     const paths = calls.map(c => c.path).sort();
-    expect(paths).toEqual(["/api/v1/ap/suppliers", "/api/v1/ar/customers", "/api/v1/me"]);
+    expect(paths).toEqual(["/api/v1/ap/suppliers", "/api/v1/ar/customers", "/api/v1/me", "/api/v1/privacy/notice"]);
     expect(calls[0].headers.Authorization).toMatch(/^Bearer .+\..+\./);
   });
 
