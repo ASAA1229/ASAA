@@ -7,7 +7,6 @@ payload size, credential screening, timestamp window, server-side severity polic
 """
 import json
 import re
-import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -22,6 +21,7 @@ from sqlalchemy.orm import Session
 from asaa_ap.config import get_settings
 from asaa_ap.database import get_db
 from asaa_ap.models import AuditEvent
+from asaa_ap.rate_limits import TokenBuckets
 from asaa_ap.security import Principal, require_permission
 from asaa_integration import screening
 from asaa_integration.alerts import notify_critical
@@ -78,31 +78,17 @@ def effective_severity(event_type: str, declared: str) -> str:
 
 # ---------------------------------------------------------------- rate limit (token bucket, per process)
 
-_bucket_lock = threading.Lock()
-_buckets: dict[tuple, list] = {}
+_buckets = TokenBuckets()
 _now = time.monotonic
 
 
 def reset_rate_limits() -> None:
-    with _bucket_lock:
-        _buckets.clear()
+    _buckets.clear()
 
 
 def take_token(key: tuple, per_minute: int, burst: int) -> float | None:
     """Consume one token; returns None when allowed, else the seconds until a token is available."""
-    rate = per_minute / 60.0
-    now = _now()
-    with _bucket_lock:
-        if len(_buckets) > 10000:  # bound memory: forget the idlest principals
-            for stale in sorted(_buckets, key=lambda k: _buckets[k][1])[:5000]:
-                del _buckets[stale]
-        tokens, last = _buckets.get(key, [float(burst), now])
-        tokens = min(float(burst), tokens + (now - last) * rate)
-        if tokens >= 1.0:
-            _buckets[key] = [tokens - 1.0, now]
-            return None
-        _buckets[key] = [tokens, now]
-        return (1.0 - tokens) / rate
+    return _buckets.take(key, per_minute, burst, _now())
 
 
 # ---------------------------------------------------------------- helpers
