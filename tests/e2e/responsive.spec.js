@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled.js";
 
 const API = "http://127.0.0.1:8765";
 const tokens = () => JSON.parse(readFileSync(".e2e/tokens.json", "utf8"));
@@ -25,6 +26,7 @@ async function openNav(page, name) {
 }
 
 async function expectAccessible(page, label) {
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]).analyze();
   expect(results.violations.map(v => `${v.id}: ${[...new Set(v.nodes.map(n => n.target.join(" ")))].slice(0, 5).join(" | ")}`), `axe on ${label}`).toEqual([]);
 }

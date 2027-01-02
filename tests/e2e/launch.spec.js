@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled.js";
 
 const API = "http://127.0.0.1:8765";
 const tokens = () => JSON.parse(readFileSync(".e2e/tokens.json", "utf8"));
@@ -22,6 +23,7 @@ const openNav = async (page, name) => {
 
 /** WCAG 2.x A/AA automated scan in a real browser (includes colour contrast). */
 async function expectNoA11yViolations(page, label) {
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]).analyze();
   const detail = n => {
     const d = n.any?.[0]?.data;

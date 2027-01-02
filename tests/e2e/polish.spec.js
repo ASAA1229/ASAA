@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled.js";
 
 const API = "http://127.0.0.1:8765";
 const tokens = () => JSON.parse(readFileSync(".e2e/tokens.json", "utf8"));
@@ -41,6 +42,7 @@ for (const width of [1280, 375, 320]) for (const [role, names] of Object.entries
       await page.waitForTimeout(300); // the phone menu slides away
       expect(await smallText(page), `${name}: text under 12 px`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} is wider than the screen`).toBeLessThanOrEqual(0);
+      await settled(page);
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(violations.map(v => `${v.id}: ${v.nodes.map(node => node.target.join(" ")).slice(0, 5).join(" | ")}`), name).toEqual([]);
     }
@@ -61,6 +63,7 @@ for (const width of [1280, 375, 320]) test(`the settings menu fits and is access
   const box = await card.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(width);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(v => v.id)).toEqual([]);
   await page.screenshot({ path: `test-results/settings-menu-${width}.png` });
@@ -89,6 +92,7 @@ test("the help, waiting and page lists are accessible dialogs", async ({ page })
   for (const name of ["Help with this page", /^Waiting for you/, "On this page"]) {
     await page.getByRole("button", { name }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await settled(page);
     const { violations } = await new AxeBuilder({ page }).include(".modal").analyze();
     expect(violations.map(v => v.id)).toEqual([]);
     await page.keyboard.press("Escape");
