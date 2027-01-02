@@ -63,3 +63,12 @@ Promotion timing remains owner-controlled. Paid Nexus integration is intentional
 - Issue #65 — enterprise platform expansion; baseline inventory, capability mapping, shared contracts and regression coverage remain the tracked work. No epic acceptance or progress increase is inferred from open PRs.
 
 **Status interpretation:** Open pull requests are proposed work, not merged implementation. No epic state, completion score or release state is upgraded by this sync alone. Preserve existing feature and test evidence; re-evaluate each epic only when its acceptance criteria have new merged and verified evidence.
+
+## Organization-wide epic and pending-work sync — 2027-01-02
+
+**Latest observed main commit:** recorded in the repository project-status document.  
+**Review basis:** GitHub default-branch commit history, open pull requests and open issues queried 2027-01-02.
+
+Keep enterprise capability inventory, shared identity/domain contracts, and regression/UAT work open. PRs #115, #114 and #113 are proposals until merged and validated.
+
+**Evidence rule:** No epic score or state is changed by an open PR, a planned task or a code-only merge. Retain each acceptance item until the required tests, runtime/business validation and owner approval are evidenced.
