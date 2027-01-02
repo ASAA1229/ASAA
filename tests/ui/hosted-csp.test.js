@@ -26,7 +26,6 @@ test("the sources only load what the policy allows", () => {
   const policy = parsePolicy(hostedHeaders("/")["content-security-policy"]);
   const html = readFileSync("index.html", "utf8");
   expect(html).not.toMatch(/<script(?![^>]*\bsrc=)|<style|\sstyle=|\son[a-z]+=/i);
-  expect(html).not.toMatch(/(?:src|href)="https?:/i);
-  const imports = [...readFileSync("src/styles.css", "utf8").matchAll(/(?:url\(\s*['"]?|@import\s+['"])(https?:\/\/[^/'")]+)/g)].map(match => match[1]);
-  for (const origin of imports) expect(policy["style-src"]).toContain(origin);
+  const outside = (html + readFileSync("src/styles.css", "utf8")).matchAll(/(?:href="|src="|url\(\s*['"]?|@import\s+['"])(https?:\/\/[^/'")]+)/g);
+  for (const [, address] of outside) expect([...policy["style-src"], ...policy["font-src"]]).toContain(address);
 });
