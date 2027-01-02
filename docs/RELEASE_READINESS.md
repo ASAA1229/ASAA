@@ -42,3 +42,10 @@ Do not release or deploy. The current new-head automated workflows pass, but pro
 ## Monitoring addendum — 2026-12-19 (reporting window 2026-12-18)
 
 **Decision remains NO-GO for a full ASAA platform release.** The static Vercel portal is deployed and READY (`dpl_GuoGBvjaCvkq9QANPmWJkWBTrGnu`, main SHA `7534969b`), and current-main API/Web/PostgreSQL CI passed. The Render API host and Auth0 development tenant are NOT VERIFIED for production use; the promotion head's API/PostgreSQL retention assertion failed, and promotion gates failed despite merges. Real identity-provider acceptance, business UAT, production operations/RPO/RTO, rollback, exact-candidate owner approval and Jenkins execution remain NOT VERIFIED. Nexus remains paused paid integration, not a blocker.
+
+
+## Readiness evidence sync — 2027-01-02
+
+Current review 2027-01-02: latest main head 50af0133. Open PRs #115/#114/#113 are not release evidence. Keep release decision gated on complete enterprise capability inventory, owner/business UAT, production operations, recovery/rollback evidence and owner approval.
+
+No release state is changed by this documentation sync.
