@@ -6,6 +6,7 @@ const EXPLAINED = {
   possible_duplicate_customer: "A customer with the same name or e-mail already exists. Look for it in the list before adding it again.",
   possible_duplicate_supplier: "A supplier with the same name, e-mail or registration number already exists. Look for it in the list before adding it again."
 };
+const CHANGED = /^(version_conflict|stale_\w+_version)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
 /** Turn an API error body (`detail` as text, a coded object or a validation list) into one readable sentence. */
@@ -19,6 +20,7 @@ export function describeError(detail, status) {
   }
   if (detail && typeof detail === "object") {
     if (typeof detail.message === "string") return detail.message;
+    if (CHANGED.test(detail.code)) return "Somebody else changed this record after you opened it. Nothing was saved. Open it again and enter your change once more.";
     if (EXPLAINED[detail.code]) return EXPLAINED[detail.code];
     const { code, ...rest } = detail;
     const extra = Object.entries(rest).filter(([, value]) => value !== null && value !== undefined && typeof value !== "object" && !UUID.test(value)).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join(", ");

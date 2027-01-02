@@ -124,8 +124,8 @@ function OverviewSection({ api, perms, claims }) {
 /* ------------------------------------------------------------------ Expense claims */
 function ClaimsSection({ api, perms, claims, route, query }) {
   if (route.mode === "new") return perms.createClaims ? <ClaimForm api={api}/> : <div className="notice" role="alert">Your account cannot create expense claims.</div>;
-  if (route.mode === "edit") return <ClaimEdit api={api} id={route.id} claims={claims}/>;
-  if (route.mode === "detail") return <ClaimDetail api={api} id={route.id} perms={perms} claims={claims} backTo={`${WF_BASE}/claims`}/>;
+  if (route.mode === "edit") return <ClaimEdit key={route.id} api={api} id={route.id} claims={claims}/>;
+  if (route.mode === "detail") return <ClaimDetail key={route.id} api={api} id={route.id} perms={perms} claims={claims} backTo={`${WF_BASE}/claims`}/>;
   const view = perms.readAllClaims && query.get("view") === "all" ? "all" : "mine";
   const filter = Object.hasOwn(FILTERS, query.get("status") || "") ? query.get("status") : "all";
   return <ClaimList api={api} perms={perms} view={view} filter={filter}/>;
@@ -223,12 +223,12 @@ function ClaimEdit({ api, id, claims }) {
       await api(`${WF}/expenses/${row.id}`, { method: "PUT", body: JSON.stringify({
         expense_date: form.expense_date, category_code: form.category_code, description: form.description, amount: form.amount,
         merchant: optional(form.merchant), receipt_reference: optional(form.receipt_reference), project_reference: optional(form.project_reference),
-        expected_version: row.version }) });
+        expected_version: form.version }) }); // the version the form was opened with: Refresh may have brought a newer one
       navigate(`${WF_BASE}/claims/${row.id}`);
-    } catch (e) { setError(e.status === 409 ? "The claim changed since you opened it, or it is no longer editable. Reload and try again." : e.message || "The claim could not be saved."); setBusy(false); }
+    } catch (e) { setError(e.status === 409 ? "The claim changed since you opened it, or it is no longer editable. Nothing was saved. Select Cancel and open it again." : e.message || "The claim could not be saved."); setBusy(false); }
   };
   return <form className="panel workforce-form" onSubmit={save}>
-    <div className="workforce-form-head"><div><h3>Edit expense claim</h3><p>Version {row.version} · {row.currency}. Editing clears earlier policy flags; they are re-checked on submission.</p></div></div>
+    <div className="workforce-form-head"><div><h3>Edit expense claim</h3><p>Version {form.version} · {row.currency}. Editing clears earlier policy flags; they are re-checked on submission.</p></div></div>
     <ClaimFields form={form} setForm={setForm}/>
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="modal-actions"><A to={`${WF_BASE}/claims/${row.id}`} className="btn btn-quiet">Cancel</A><button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
@@ -309,7 +309,7 @@ function ClaimDetail({ api, id, perms, claims, backTo }) {
 /* ------------------------------------------------------------------ Approvals */
 function ApprovalsSection({ api, perms, claims, route, query }) {
   if (!perms.review) return <div className="notice" role="alert">Approvals require the expense review permission.</div>;
-  if (route.id) return <ClaimDetail api={api} id={route.id} perms={perms} claims={claims} backTo={`${WF_BASE}/approvals`}/>;
+  if (route.id) return <ClaimDetail key={route.id} api={api} id={route.id} perms={perms} claims={claims} backTo={`${WF_BASE}/approvals`}/>;
   const tab = query.get("tab") === "history" ? "history" : "pending";
   return <ApprovalList api={api} claims={claims} tab={tab}/>;
 }
@@ -341,9 +341,9 @@ const CUSTOMER_FIELDS = [["legal_name", "Legal name", "text", true], ["trading_n
 const CUSTOMER_STATUSES = ["Active", "On Hold", "Inactive"];
 
 function CustomersSection({ api, perms, route }) {
-  if (route.mode === "new") return perms.writeCustomers ? <CustomerForm api={api}/> : <div className="notice" role="alert">Your account cannot create customers.</div>;
-  if (route.mode === "edit") return perms.writeCustomers ? <CustomerForm api={api} id={route.id}/> : <div className="notice" role="alert">Your account cannot edit customers.</div>;
-  if (route.mode === "detail") return <CustomerDetail api={api} id={route.id} perms={perms}/>;
+  if (route.mode === "new") return perms.writeCustomers ? <CustomerForm key="new" api={api}/> : <div className="notice" role="alert">Your account cannot create customers.</div>;
+  if (route.mode === "edit") return perms.writeCustomers ? <CustomerForm key={route.id} api={api} id={route.id}/> : <div className="notice" role="alert">Your account cannot edit customers.</div>;
+  if (route.mode === "detail") return <CustomerDetail key={route.id} api={api} id={route.id} perms={perms}/>;
   return <CustomerList api={api} perms={perms}/>;
 }
 
@@ -401,14 +401,20 @@ function CustomerDetail({ api, id, perms }) {
 function CustomerForm({ api, id }) {
   const existing = useResource(api, id ? `/api/v1/ar/customers/${encodeURIComponent(id)}` : null, Boolean(id));
   const [form, setForm] = useState(id ? null : {});
+  const [opened, setOpened] = useState(null); // the values the form started with
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { if (existing.data) setForm(current => current || Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, existing.data[k] || ""]))); }, [existing.data]);
+  useEffect(() => {
+    if (!existing.data || opened) return;
+    const values = Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, existing.data[k] || ""]));
+    setOpened(values); setForm(values);
+  }, [existing.data, opened]);
   if (id && existing.error) return <LoadError {...existing} onRetry={existing.reload}/>;
   if (!form) return <Loading text="Loading customer…"/>;
   const save = async event => {
     event.preventDefault(); setBusy(true); setError("");
-    const payload = Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, optional(form[k])]));
+    // Customers have no version, so only what was changed here is sent: somebody else's change of another field stays.
+    const payload = Object.fromEntries(CUSTOMER_FIELDS.filter(([k]) => !opened || form[k] !== opened[k]).map(([k]) => [k, optional(form[k])]));
     try {
       const saved = await api(id ? `/api/v1/ar/customers/${id}` : "/api/v1/ar/customers", { method: id ? "PATCH" : "POST", body: JSON.stringify(payload) });
       navigate(`${WF_BASE}/customers/${saved.id || id}`);

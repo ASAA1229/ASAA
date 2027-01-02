@@ -75,7 +75,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
   const [statusFilter, setStatusFilter] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [form, setForm] = useState(null); // { mode: "create" | "edit", base, values }
+  const [form, setForm] = useState(null); // { mode: "create" | "edit", base, values }, and for an edit the record as it was opened: { id, code, version }
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -128,7 +128,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
     if (form.mode === "create") {
       run(`/api/v1/registers/${active}`, "POST", { code: base.code, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, `${spec.label} created as Draft.`);
     } else {
-      run(`/api/v1/registers/${active}/${selected.id}`, "PATCH", { expected_version: selected.version, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, "Draft updated.");
+      run(`/api/v1/registers/${active}/${form.id}`, "PATCH", { expected_version: form.version, title: base.title, summary: base.summary || null, review_due: base.review_due || null, data }, "Draft updated.");
     }
   };
 
@@ -156,7 +156,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
       <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All</option>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></label></div>
 
     {form && spec && <form className="admin-form" onSubmit={submitForm} aria-label={form.mode === "create" ? `New ${spec.label}` : `Edit ${spec.label}`}>
-      <h3>{form.mode === "create" ? `New ${lowerFirst(spec.label)}` : `Edit draft ${selected?.code}`}</h3>
+      <h3>{form.mode === "create" ? `New ${lowerFirst(spec.label)}` : `Edit draft ${form.code}`}</h3>
       {form.mode === "create" && baseField("code", "Code", "text", true)}
       {baseField("title", "Title", "text", true)}{baseField("summary", "Summary")}{baseField("review_due", "Review due", "date")}
       {spec.fields.map(f => <FieldInput key={f.name} field={f} value={form.values[f.name]} onChange={v => setForm(cur => ({ ...cur, values: { ...cur.values, [f.name]: v } }))} />)}
@@ -178,7 +178,7 @@ export default function RegisterWorkspace({ name, types: typeKeys, api, claims =
         {startHere(selected.data) && <div><dt>Starts in your time zone</dt><dd>{startHere(selected.data)}</dd></div>}
         <div><dt>Created by</dt><dd>{selected.created_by}</dd></div><div><dt>Reviewed by</dt><dd>{selected.reviewed_by || "-"}</dd></div>{selected.review_reason && <div><dt>Review note</dt><dd>{selected.review_reason}</dd></div>}</dl>
       <div className="admin-review-controls">
-        {selected.status === "Draft" && can(active, "write") && <><button className="btn btn-quiet" onClick={() => setForm({ mode: "edit", base: { title: selected.title, summary: selected.summary || "", review_due: selected.review_due || "" }, values: fromRecordData(spec, selected.data) })}>Edit draft</button>
+        {selected.status === "Draft" && can(active, "write") && <><button className="btn btn-quiet" onClick={() => setForm({ mode: "edit", id: selected.id, code: selected.code, version: selected.version, base: { title: selected.title, summary: selected.summary || "", review_due: selected.review_due || "" }, values: fromRecordData(spec, selected.data) })}>Edit draft</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => action("submit", {}, "Submitted for independent review.")}>Submit for review</button></>}
         {selected.status === "In Review" && can(active, "review") && <>
           <label>Review reason<input value={reason} onChange={e => setReason(e.target.value)} placeholder="At least 3 characters" /></label>
