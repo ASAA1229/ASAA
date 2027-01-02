@@ -49,3 +49,17 @@ Promotion timing remains owner-controlled. Paid Nexus integration is intentional
 - **ASAA-PW-07 — Governance remains BLOCKED:** PRs #56/#57 and #63/#64 had no `owner-authorized-promotion` label; Organization gates #49/#50/#57/#58 failed for authorization/body omissions, yet the PRs merged. Verify that classic branch protection requires the gate; detailed settings are NOT VERIFIED.
 - **ASAA-PW-08 — CI / retention assertion (High, BLOCKED):** API quality run 50360722018 and PostgreSQL integration run 50360722069 on SHA `ec2acdb956055eb9bb45b76169e55d1d6a35a21a` fail one test because the CLI reports 2 events from 1 organization while the test expects 1. Inspect fixture/scope and update the test or implementation only after confirming the intended count; rerun both suites.
 - **ASAA-PW-09 — Vercel/API integration (High, NOT VERIFIED):** Vercel production deployment `dpl_GuoGBvjaCvkq9QANPmWJkWBTrGnu` is READY, but `VITE_API_BASE_URL` points to `asaa-api.onrender.com`, the OIDC authority is a development tenant, and `render.yaml` says the blueprint is not created until the owner connects it. Verify the API health endpoint and production OIDC/callback configuration; do not provision or change settings from this monitor.
+
+
+## Organization-wide documentation sync — 2027-01-02
+**Repository:** `ASAA1229/ASAA`  
+**Default branch:** `main`  
+**Latest observed main commit:** `50af0133` (latest commit date 2026-12-30).  
+**Review basis:** GitHub default-branch commit history, open pull requests and open issues queried 2027-01-02.
+
+- PR #115 — UI performance and animation improvements; open against `new`.
+- PR #114 — data protection controls (privacy notice, export, erasure approval and legal holds); open against `new`.
+- PR #113 — API rate limits and code scanning; open against `new`.
+- Issue #65 — enterprise platform expansion; baseline inventory, capability mapping, shared contracts and regression coverage remain the tracked work. No epic acceptance or progress increase is inferred from open PRs.
+
+**Status interpretation:** Open pull requests are proposed work, not merged implementation. No epic state, completion score or release state is upgraded by this sync alone. Preserve existing feature and test evidence; re-evaluate each epic only when its acceptance criteria have new merged and verified evidence.
