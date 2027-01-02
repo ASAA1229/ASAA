@@ -132,7 +132,7 @@ def test_notice_is_drafted_reviewed_by_the_owner_versioned_and_confirmed(api, db
     assert api.get(f"{P}/notice").json() == {"notice": None, "accepted_at": None}
     act("hr", HR)
     start = api.get(f"{P}/notices").json()
-    assert start["notices"] == [] and "The owner has to review" in start["starter"]["body"]
+    assert start["notices"] == [] and "this is a draft" in start["starter"]["body"] and "the owner has reviewed the text" in start["starter"]["body"]
     draft = api.put(f"{P}/notices/draft", json=start["starter"]).json()
     assert (draft["number"], draft["status"]) == (1, "Draft")
     publish = {"expected_version": draft["version"], "reviewed": True}
