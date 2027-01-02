@@ -26,6 +26,7 @@ from asaa_ap.config import get_settings
 from asaa_ap.database import SessionLocal, engine
 from asaa_ap.security import Principal, get_principal
 from asaa_ap.hardening import HardeningMiddleware, UnhandledErrorMiddleware
+from asaa_ap.rate_limits import AnonymousLimitMiddleware
 from asaa_ap.observability import RequestContextMiddleware, configure_logging, metrics
 from asaa_governance.api import router as master_data_router
 from asaa_governance.authority import router as governance_router
@@ -78,9 +79,10 @@ async def lifespan(_app):
 app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan,
               docs_url=None if _production else "/docs", redoc_url=None if _production else "/redoc",
               openapi_url=None if _production else "/openapi.json", swagger_ui_init_oauth=_docs_oauth)
-# Middleware runs outermost-last-added: RequestContext -> CORS -> Hardening -> UnhandledError -> routes. CORS wraps every reply the
+# Middleware runs outermost-last-added: RequestContext -> CORS -> Hardening -> UnhandledError -> AnonymousLimit -> routes. CORS wraps every reply the
 # API itself produces (including the 413 body-limit reply and unhandled-error 500s), so a browser sees the real status instead of a
 # CORS failure. Origins are an explicit list (wildcards are refused in staging/production by config); bearer tokens, not cookies.
+app.add_middleware(AnonymousLimitMiddleware)
 app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(HardeningMiddleware)
 app.add_middleware(
@@ -89,7 +91,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Correlation-ID", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 app.add_middleware(RequestContextMiddleware)
 app.include_router(ap_router)
