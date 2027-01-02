@@ -1,4 +1,5 @@
 """GET /.well-known/asaa-service: unauthenticated, secret-free self-description (asaa.service-manifest.v1)."""
+import os
 import re
 import threading
 import time
@@ -85,6 +86,15 @@ def current_checks() -> dict:
     return dict(checks)
 
 
+def build_commit(configured: str | None) -> str | None:
+    """The commit set by the release pipeline, else the one Render puts in the environment of a running service; None unless it is a SHA."""
+    for value in (configured, os.environ.get("RENDER_GIT_COMMIT")):
+        commit = (value or "").strip().lower()
+        if _COMMIT.match(commit):
+            return commit
+    return None
+
+
 def build_manifest() -> dict:
     settings = get_settings()
     checks = current_checks()
@@ -94,13 +104,12 @@ def build_manifest() -> dict:
         status = "degraded"
     else:
         status = "ok"
-    commit = (settings.build_commit or "").lower()
     return {
         "schema": "asaa.service-manifest.v1",
         "service": SERVICE_ID,
         "project": PROJECT,
         "version": API_VERSION,
-        "commit": commit if _COMMIT.match(commit) else None,
+        "commit": build_commit(settings.build_commit),
         "environment": settings.environment,
         "status": status,
         "checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",

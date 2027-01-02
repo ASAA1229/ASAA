@@ -14,6 +14,7 @@ SECURITY_HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"no-referrer"),
     (b"cross-origin-resource-policy", b"same-origin"),
+    (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),  # browsers ignore it over plain http (local development)
     (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
 ]
 DOCS_CSP = (

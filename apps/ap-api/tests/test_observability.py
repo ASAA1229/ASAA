@@ -148,6 +148,8 @@ def test_security_headers_and_no_store_on_api_responses(client):
     assert api.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in api.headers["content-security-policy"]
     assert client.get("/health").headers["referrer-policy"] == "no-referrer"
+    for response in (api, client.get("/health"), client.get("/no-such-path")):
+        assert response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
 
 
 def test_swagger_docs_csp_allows_required_assets_without_weakening_api_policy(client):
