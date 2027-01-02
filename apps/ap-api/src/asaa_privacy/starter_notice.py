@@ -29,7 +29,7 @@ Who can see it
 
 How long we keep it
 [Fill in: retention periods, or where they can be read]
-Payroll, finance and audit records are kept after you leave. If your data is erased, they stay without your name.
+Payroll, finance and audit records are kept after you leave. If your data is erased, they stay, but are no longer linked to your name. Descriptions in them can still mention you.
 
 What you can ask for
 Open My work in ASAA to ask for a copy of your data, a correction, or erasure. Some records have to be kept; we tell you which ones and why.

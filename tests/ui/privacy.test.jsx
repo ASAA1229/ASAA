@@ -135,7 +135,7 @@ describe("personal-data requests", () => {
     expect(approve).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Show what happens: Erasure, Asha Rao" }));
     const details = await screen.findByRole("region", { name: "Erasure of Asha Rao" });
-    for (const text of ["Kept without the name", "Payments depend on this record.", "drive://asha/passport.pdf", "er case ER-1, revision 1", "Database backups"]) expect(within(details).getByText(text), text).toBeInTheDocument();
+    for (const text of ["Kept, no longer linked to the name", "Not erased; check these yourself", "Payments depend on this record.", "drive://asha/passport.pdf", "er case ER-1, revision 1", "Database backups"]) expect(within(details).getByText(text), text).toBeInTheDocument();
     expect(await axeViolations(document.body)).toEqual([]);
     await userEvent.click(approve);
     await waitFor(() => expect(changes(calls)).toEqual([["POST /requests/r1/review", { decision: "approve", reason: "Checked" }]]));

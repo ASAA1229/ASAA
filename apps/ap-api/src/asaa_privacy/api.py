@@ -2,7 +2,8 @@
 
   * Notice: HR edits the draft; only the owner publishes it. Everybody signed in sees the published version and confirms having read it. A new version
     asks again. The confirmation is a record that the notice was given, not consent to anything.
-  * Requests: a person asks for a copy, a correction or erasure of their own data under "My work"; HR can also start one.
+  * Requests: a person asks for a copy, a correction or erasure of their own data under "My work"; HR can also start one. Nobody answers their own
+    request or makes their own copy.
   * Erasure: one person sends it for approval, another one with privacy:erasure:approve decides. Neither may be the person concerned. It is refused
     while a legal hold is active or something is unfinished (person_data.blockers).
   * Audit entries never contain names, reasons or notes."""
@@ -326,6 +327,7 @@ def submit_erasure(request_id: str, db: Db, principal: Handler, x_correlation_id
 def close_request(request_id: str, payload: RequestClose, db: Db, principal: Handler, x_correlation_id: Corr = None):
     """Answer a copy or correction request, or decline any request. An erasure is only completed by its approval."""
     row, employee = request_for(db, principal, request_id)
+    refuse_own(db, principal, employee.id)
     if row.status not in {OPEN, PENDING}:
         raise conflict("not_open", "This request has been closed already.")
     if row.kind == "erasure" and payload.done:
@@ -374,8 +376,10 @@ def erasure_preview(employee_id: str, db: Db, principal: Reader):
 
 @router.post("/people/{employee_id}/export")
 def export_person(employee_id: str, db: Db, principal: Annotated[Principal, Depends(require_permission("privacy:export"))], x_correlation_id: Corr = None):
-    """A copy of everything ASAA holds about one person, to be checked by HR before it is handed over."""
+    """A copy of everything ASAA holds about one person, to be checked by HR before it is handed over.
+    Nobody makes their own: notes in it can be about other people, so somebody else has to check it first. They ask for it under "My work"."""
     employee = employee_for(db, principal, employee_id)
+    refuse_own(db, principal, employee.id)
     data = person_data.export(db, employee)
     audit(db, principal, "privacy.person_exported", "hr_employee", employee.id, x_correlation_id, records=sum(len(section["records"]) for section in data["sections"]))
     db.commit()

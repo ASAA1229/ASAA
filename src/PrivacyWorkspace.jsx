@@ -110,11 +110,11 @@ function ErasureDetails({ row, preview }) {
   const list = (title, items) => items?.length > 0 && <><h3>{title}</h3><ul className="help-text">{items.map(item => <li key={item}>{item}</li>)}</ul></>;
   return <section aria-label={`Erasure of ${row.employee_name}`}><h3>{row.outcome ? "What was done" : `What an erasure does for ${row.employee_name}`}</h3>
     {preview?.blockers?.length > 0 && <div className="people-notice error" role="alert"><Lock size={16}/><span>{preview.blockers.map(item => item.message).join(" ")}</span></div>}
-    <Table label="Records and what happens to them" head={["Records", "Number", "Result", "Why it is kept"]}>{lines.map((item, index) => <tr key={index}><td>{item.label}</td><td>{item.records}</td><td>{{ deleted: "Deleted", erased: "Erased", kept: "Kept without the name" }[item.action]}</td>
+    <Table label="Records and what happens to them" head={["Records", "Number", "Result", "Why it is kept"]}>{lines.map((item, index) => <tr key={index}><td>{item.label}</td><td>{item.records}</td><td>{{ deleted: "Deleted", erased: "Erased", kept: "Kept, no longer linked to the name" }[item.action]}</td>
       <td>{item.reason || "—"}{item.keep_until && <small>Retention period ends {day(item.keep_until)}</small>}</td></tr>)}</Table>
     {list("Delete these files yourself first", preview?.files)}
     {list("Register entries that mention the person; check them yourself", preview?.mentions?.map(item => `${item.register.replaceAll("_", " ")} ${item.code}, revision ${item.revision}`))}
-    {list("Not covered by ASAA", preview?.outside)}
+    {list("Not erased; check these yourself", preview?.outside)}
     {row.outcome && <button className="btn btn-quiet" onClick={() => download(`erasure-${row.id.slice(0, 8)}.json`, { request: row.id, decided_at: row.decided_at, records: row.outcome })}>Download this list for the person</button>}
   </section>;
 }
@@ -139,7 +139,7 @@ function Retention({ can, work, rows }) {
 
 function RetentionRow({ row, editable, work }) {
   const [form, setForm] = useState({ months: row.keep_months ?? "", basis: row.basis || "" });
-  const effect = !row.deletable ? "Never deleted, only made anonymous. The period is shown to the person." : row.keep_months === null ? "No period set, so an erasure keeps these records without the name." : "Deleted by an erasure once the period has passed.";
+  const effect = !row.deletable ? "Never deleted, only unlinked from the name. The period is shown to the person." : row.keep_months === null ? "No period set, so an erasure keeps these records and only unlinks them from the name." : "Deleted by an erasure once the period has passed.";
   if (!editable) return <dl className="my-details"><div><dt>{row.label}</dt><dd>{row.keep_months === null ? "Not set" : count(row.keep_months, "month")}<small className="field-help">{effect}</small></dd></div></dl>;
   return <form className="people-form" aria-label={`Retention: ${row.label}`} onSubmit={event => { event.preventDefault(); work.run(`/api/v1/privacy/retention/${row.category}`, "PUT", { keep_months: form.months === "" ? null : Number(form.months), basis: form.basis.trim() || null }, `Saved: ${row.label}.`); }}>
     <h3>{row.label}</h3>

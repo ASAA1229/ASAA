@@ -6,7 +6,10 @@ An erasure always clears the person's name, contact details, sign-in link and me
   * documents, employment, leave and attendance are deleted when the organization has set a retention period for them and it has passed since the
     person left. Without a period nothing is deleted, because ASAA cannot know what the law requires of the organization;
   * payroll, time and finance records are never deleted: totals, payments and the audit trail depend on them;
-  * whatever stays is made anonymous: free text about the person is cleared and the sign-in id is replaced by erased:<employee id>."""
+  * whatever stays is no longer linked to the name: the sign-in id is replaced by erased:<employee id>, and free text is cleared where no payment,
+    purchase or shared work depends on it. The text that stays can still name the person. Part.still and OUTSIDE say where, so the preview, the
+    outcome and the list for the person say it too;
+  * the day the person left is kept, and nothing else of the employment history, for as long as other records wait for their retention period."""
 import calendar
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -19,9 +22,9 @@ from asaa_ap.config import get_settings
 from asaa_ap.database import Base
 from asaa_ap.models import AuditEvent
 from asaa_ap.org_time import business_today
-from asaa_ap.procurement_models import PurchaseRequest
+from asaa_ap.procurement_models import PurchaseRequest, PurchaseRequestLine
 from asaa_attendance.models import AttendanceCorrection, AttendanceRecord, RosterAssignment
-from asaa_delivery.models import ProjectMember, Task, TaskComment, WorkOrder
+from asaa_delivery.models import Attachment, ProjectMember, Task, TaskComment, WorkOrder
 from asaa_identity.access import ACTIVE, OPEN, REMOVING
 from asaa_identity.models import AccessRequest, IdentityAdoptionRequest, IdentitySubjectLink, IdentitySyncJob
 from asaa_notifications.models import NotificationMessage, NotificationPreference
@@ -46,6 +49,10 @@ class Part:
     always: str = ""              # "delete" or "keep"
     reason: str = ""              # why it is kept, for always="keep"
     clear: dict = field(default_factory=dict)  # free text to clear when the row stays
+    clear_unused: dict = field(default_factory=dict)  # also cleared, unless the row has one of the statuses in `needed`
+    needed: tuple = ()
+    still: str = ""               # text that stays and can name the person, in words for the reader
+    entity_types: tuple = ()      # attachments only: what the file is attached to
     parent: type | None = None
     source: str | None = None     # its name in payroll source references
     exported: bool = True
@@ -55,12 +62,12 @@ class Part:
         return self.by != "employee_id" and self.by != "assignee_employee_id" and self.parent is None
 
 
-WORK = "Shared work of the team. The name is no longer attached to it."
+WORK = "Shared work of the team. The name is no longer attached to it. Titles, texts, file names and links stay and can name the person."
 # Order matters: a row is handled before the row it points at.
 PARTS = (
-    Part("Employee documents", EmployeeDocument, "employee_id", "documents", clear={"title": ERASED}),
+    Part("Employee documents", EmployeeDocument, "employee_id", "documents", clear={"title": ERASED}, still="The link to the file stays and can contain the name."),
     Part("Exit cases", EmployeeExitCase, "employee_id", "employment", clear={"notes": None}),
-    Part("Onboarding and exit tasks", OnboardingTask, "assignment_id", "employment", parent=OnboardingAssignment),
+    Part("Onboarding and exit tasks", OnboardingTask, "assignment_id", "employment", parent=OnboardingAssignment, still="A link to proof stays and can contain the name."),
     Part("Onboarding and exit checklists", OnboardingAssignment, "employee_id", "employment"),
     Part("Assets issued", EmployeeAsset, "employee_id", "employment"),
     Part("Employment history", EmploymentRecord, "employee_id", "employment", clear={"reason": None}),
@@ -68,13 +75,19 @@ PARTS = (
     Part("Attendance records", AttendanceRecord, "employee_id", "attendance", source="attendance"),
     Part("Shift assignments", RosterAssignment, "employee_id", "attendance"),
     Part("Leave requests", LeaveRequest, "employee_id", "attendance", clear={"reason": None, "review_note": None}, source="leave"),
-    Part("Time entries", TimeEntry, "timesheet_id", "payroll", parent=Timesheet),
-    Part("Timesheets", Timesheet, "employee_subject", "payroll", clear={"employee_reference": None}),
-    Part("Pay records", CompensationRecord, "employee_id", "payroll"),
+    Part("Time entries", TimeEntry, "timesheet_id", "payroll", parent=Timesheet, clear={"description": ERASED}),
+    Part("Timesheets", Timesheet, "employee_subject", "payroll", clear={"employee_reference": None, "review_reason": None}),
+    Part("Pay records", CompensationRecord, "employee_id", "payroll", clear={"approval_note": None}),
     Part("Payroll lines", PayrollEntryLine, "entry_id", "payroll", parent=PayrollEntry),
     Part("Payroll entries", PayrollEntry, "employee_id", "payroll"),
-    Part("Expense claims", ExpenseClaim, "employee_subject", "finance"),
-    Part("Purchase requests", PurchaseRequest, "requested_by", "finance"),
+    Part("Files attached to expense claims", Attachment, "entity_id", "finance", parent=ExpenseClaim, entity_types=("expense_claim",), clear={"file_name": ERASED},
+         still="The link to the receipt stays as proof and can contain the name."),
+    Part("Expense claims", ExpenseClaim, "employee_subject", "finance", clear={"review_reason": None}, clear_unused={"description": ERASED, "merchant": None}, needed=("Reimbursement Recorded",),
+         still="The shop, description and references of a paid claim stay as proof and can name the person."),
+    Part("Purchase request items", PurchaseRequestLine, "purchase_request_id", "finance", parent=PurchaseRequest, clear_unused={"description": ERASED}, needed=("Submitted", "Approved"),
+         still="The items of a submitted or approved request stay as proof and can name the person."),
+    Part("Purchase requests", PurchaseRequest, "requested_by", "finance", clear={"review_reason": None}, clear_unused={"title": ERASED, "purpose": ERASED}, needed=("Submitted", "Approved"),
+         still="The title and purpose of a submitted or approved request stay as proof and can name the person."),
     Part("Login requests", AccessRequest, "employee_id", always="delete"),
     Part("Account adoption requests", IdentityAdoptionRequest, "employee_id", always="delete"),
     Part("Account update jobs", IdentitySyncJob, "subject", always="delete"),
@@ -83,9 +96,10 @@ PARTS = (
     Part("Project memberships", ProjectMember, "subject", always="delete"),
     Part("Assigned tasks", Task, "assignee_subject", always="keep", reason=WORK),
     Part("Task comments", TaskComment, "author_subject", always="keep", reason=WORK),
+    Part("Files attached to tasks and projects", Attachment, "uploaded_by", always="keep", reason=WORK, entity_types=("task", "project")),
     Part("Assigned work orders", WorkOrder, "assignee_employee_id", always="keep", reason=WORK),
     Part("Privacy notice confirmations", PrivacyNoticeAcceptance, "subject", always="keep", reason="Proof that the notice was given. The name is no longer attached to it."),
-    Part("Earlier privacy requests", PrivacyRequest, "employee_id", always="keep", reason="Proof of how each request was handled.", clear={"details": None}),
+    Part("Earlier privacy requests", PrivacyRequest, "employee_id", always="keep", reason="Proof of how each request was handled.", clear={"details": None, "answer": None}),
     Part("Legal holds", LegalHold, "employee_id", always="keep", reason="Proof that data was held back, and why.", exported=False),
     Part("Sign-in link", IdentitySubjectLink, "employee_id", always="delete"),
 )
@@ -94,9 +108,12 @@ HIDDEN = {"organization_id", "version", "idempotency_key", "invitation_id", "man
           "next_attempt_at", "last_error", "correlation_id"}
 OUTSIDE = (
     "The sign-in account at the login provider. Remove it there.",
-    "Files that a document record points at. ASAA stores the reference, not the file.",
+    "Files that a document, receipt or task points at. ASAA stores the link, not the file. A link that is kept can contain the person's name.",
+    "Text of paid expense claims and of submitted or approved purchase requests: shop, title, description, purpose, items and references.",
+    "Titles, texts, comments and file names of tasks, projects and work orders.",
+    "The reason given for this erasure and the reasons of legal holds. Do not type the person's name there.",
     "Database backups, until they are replaced by newer ones.",
-    "Register entries, notes, comments and audit trail reasons in which someone typed the person's name.",
+    "Register entries, notes and audit trail entries (reasons and file names) in which someone typed the person's name.",
 )
 
 
@@ -121,7 +138,11 @@ def rows_of(db: Session, employee: Employee, subjects: set[str], part: Part) -> 
         values = sorted(subjects) if part.by_subject else [employee.id]
     if not values:
         return []
-    query = select(part.model).where(getattr(part.model, part.by).in_(values), part.model.organization_id == employee.organization_id)
+    query = select(part.model).where(getattr(part.model, part.by).in_(values))
+    if part.model is not PurchaseRequestLine:  # has no organization of its own; its request was looked up with one
+        query = query.where(part.model.organization_id == employee.organization_id)
+    if part.entity_types:
+        query = query.where(Attachment.entity_type.in_(part.entity_types))
     if part.model is IdentitySyncJob:
         query = query.where(IdentitySyncJob.status != "Pending")  # a waiting job may still have to close the account
     return list(db.scalars(query))
@@ -217,6 +238,27 @@ class Step:
     reason: str = ""
     keep_until: date | None = None
     used: list = field(default_factory=list)  # would be deleted, but a payroll entry refers to it
+    date_only: bool = False  # the kept row is there for the day the person left; the rest of it is cleared
+
+
+# What is cleared, on top of Part.clear, from a row that is only kept for the day the person left.
+DATE_ONLY = {EmploymentRecord: {"department_id": None, "position_title": None, "manager_employee_id": None, "work_location": None},
+             EmployeeExitCase: {"checklist_assignment_id": None, "reason_category": ERASED}}
+
+
+def keep_leaving_date(steps: list[Step], employee: Employee, left: date | None) -> None:
+    """Other records may still wait for their retention period, which counts from the day the person left. Keep the one row that holds that day."""
+    waiting = any(step.keep for step in steps if step.part.category in CATEGORIES and step.part.category != "employment" and CATEGORIES[step.part.category][1])
+    if not waiting or left is None or employee.status == "Preboarding":  # somebody who never started is counted from the day the record was made
+        return
+    for model, day, status in ((EmploymentRecord, "effective_from", "Inactive"), (EmployeeExitCase, "planned_last_day", "Completed")):  # the order of left_on()
+        for step in steps:
+            row = next((r for r in step.delete if step.part.model is model and r.status == status and getattr(r, day) == left), None)
+            if row:
+                step.delete.remove(row)
+                step.keep, step.date_only = [row], True
+                step.reason = "Only the day the person left is kept. It decides when the other records can be deleted."
+                return
 
 
 def plan(db: Session, employee: Employee) -> list[Step]:
@@ -247,6 +289,7 @@ def plan(db: Session, employee: Employee) -> list[Step]:
             used = [row for row in rows if part.source and (part.source, row.id) in in_payroll]
             step = Step(part, [row for row in rows if row not in used], [], used=used)
         steps.append(step)
+    keep_leaving_date(steps, employee, left)
     return steps
 
 
@@ -257,6 +300,8 @@ def describe(db: Session, employee: Employee, steps: list[Step]) -> list[dict]:
     for step in steps:
         for action, rows, reason in (("deleted", step.delete, None), ("kept", step.keep, step.reason), ("kept", step.used, "A payroll entry refers to this record, so it is not deleted.")):
             if rows:
+                if action == "kept" and step.part.still:
+                    reason = f"{reason} {step.part.still}"
                 lines.append({"label": step.part.label, "records": len(rows), "action": action, "reason": reason, "keep_until": step.keep_until.isoformat() if step.keep_until and action == "kept" else None})
     for label, records, reason in (
             ("Company records that show the sign-in id as author, owner or approver", authored(db, employee.organization_id, subjects, steps), "Evidence of who decided what. ASAA no longer links the id to a name."),
@@ -283,6 +328,10 @@ def authored(db: Session, org: str, subjects: set[str], steps: list[Step]) -> in
     return total
 
 
+def row_needed(part: Part, row) -> bool:
+    return not part.needed or (row.purchase_request if part.model is PurchaseRequestLine else row).status in part.needed
+
+
 def erase(db: Session, employee: Employee) -> list[dict]:
     """Carry the plan out in the caller's transaction and return what was done."""
     steps = plan(db, employee)
@@ -300,12 +349,12 @@ def erase(db: Session, employee: Employee) -> list[dict]:
             for column in row.__mapper__.column_attrs:
                 if isinstance(column.columns[0].type, String) and getattr(row, column.key) in subjects:
                     setattr(row, column.key, replacement)
-            for name, value in step.part.clear.items():
+            extra = DATE_ONLY[step.part.model] if step.date_only else {} if row_needed(step.part, row) else step.part.clear_unused
+            for name, value in {**step.part.clear, **extra}.items():
                 if getattr(row, name) is not None:
                     setattr(row, name, value)
         db.flush()  # keeps the order of PARTS
     employee.first_name, employee.last_name = ERASED, f"person {employee.id[:8]}"
     employee.preferred_name = employee.work_email = employee.work_phone = employee.employee_code = employee.time_zone = None
-    employee.status = "Inactive"
-    db.flush()
+    db.flush()  # the status stays: for somebody who never started it tells left_on() which day counts
     return done
